@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+
+# Large raw input datasets stay local and are not published to GitHub.
+data/*.csv
