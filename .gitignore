@@ -2,5 +2,6 @@
 __pycache__/
 *.py[cod]
 
-# Large raw input datasets stay local and are not published to GitHub.
-data/*.csv
+# Large raw input datasets and generated CSV outputs stay local.
+data/original/*.csv
+data/cleaned/*.csv

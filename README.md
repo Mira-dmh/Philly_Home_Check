@@ -7,24 +7,24 @@ radius of an OPA property parcel.
 
 The raw CSV files are deliberately not included in this repository because
 they are too large for GitHub. Download or otherwise obtain them, then place
-them in `data/` using these exact filenames:
+them in `data/original/` using these exact filenames:
 
 - `opa_properties_public.csv`
 - `incidents_part1_part2.csv`
+- `violations.csv`
 
 ## Run
 
-Python 3 is the only requirement:
+Python 3 is the only requirement. Clean incident data with:
 
 ```bash
-python3 test/match_nearby_crimes.py --parcel 776330000 --radius 500
+python3 test/clean_incidents.py
 ```
 
-The script writes three CSV files into `test/`:
+Match violations to properties with:
 
-- matching crime records, ordered by distance;
-- counts grouped by offense category; and
-- the selected property's details and converted coordinates.
+```bash
+python3 test/match_violations_to_properties.py
+```
 
-Distances use the Haversine (straight-line surface) calculation, so they are
-not walking or driving distances.
+Generated CSV files are written to `data/cleaned/`. Both source and generated
