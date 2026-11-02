@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 from pyproj import Transformer
 
-# 1. File paths
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT = PROJECT_ROOT / "data/raw/opa_properties_public.csv"
 OUTPUT = PROJECT_ROOT / "data/processed/properties_cleaned.csv"
@@ -12,7 +11,6 @@ OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 
 REFERENCE_YEAR = 2026
 
-# 2. Select columns relevant to RentCheck
 KEEP = [
     "parcel_number", "pin", "location", "house_number",
     "street_direction", "street_name", "street_designation",
@@ -37,15 +35,13 @@ df = pd.read_csv(
     low_memory=False
 )
 
-print(f"Original rows: {len(df):,}")
+print(f"Original rows: {len(df):,}", flush=True)
 
-# 3. Clean property IDs and duplicates
 df["parcel_number"] = df["parcel_number"].str.strip()
 df = df.dropna(subset=["parcel_number"])
 df = df[df["parcel_number"] != ""]
 df = df.drop_duplicates(subset="parcel_number").copy()
 
-# 4. Clean text columns
 text_cols = [
     "pin", "location", "house_number", "street_direction",
     "street_name", "street_designation", "unit", "zip_code",
@@ -63,7 +59,6 @@ for col in text_cols:
 for col in ["location", "category_code_description", "zoning"]:
     df[col] = df[col].str.upper()
 
-# 5. Standardize addresses
 df["address_normalized"] = (
     df["location"]
     .str.upper()
@@ -77,12 +72,10 @@ df["address_normalized"] = (
     .str.strip()
 )
 
-# Standardize ZIP codes to 5 digits
 df["zip_code"] = df["zip_code"].str.extract(
     r"(\d{5})", expand=False
 )
 
-# 6. Validate numerical values
 numeric_cols = [
     "year_built", "market_value", "total_area",
     "total_livable_area", "number_of_bedrooms",
@@ -102,10 +95,8 @@ for col in ["market_value", "total_area", "total_livable_area"]:
 for col in ["number_of_bedrooms", "number_of_bathrooms"]:
     df[col] = df[col].where(df[col].between(0, 100))
 
-# 7. Feature engineering: property age
 df["property_age"] = REFERENCE_YEAR - df["year_built"]
 
-# 8. Identify residential candidates
 residential_categories = {
     "SINGLE FAMILY",
     "MULTI FAMILY",
@@ -119,9 +110,11 @@ df["is_residential_candidate"] = (
     .isin(residential_categories)
 )
 
-# 9. Convert EPSG:2272 coordinates to EPSG:4326
+print("Transforming geographic coordinates...", flush=True)
+
 xy = df["shape"].astype("string").str.extract(
-    r"^SRID=2272;POINT\s*\(\s*([-+\d.eE]+)\s+([-+\d.eE]+)\s*\)$"
+    r"^SRID=2272;POINT\s*\(\s*"
+    r"([-+\d.eE]+)\s+([-+\d.eE]+)\s*\)$"
 )
 
 x = pd.to_numeric(xy[0], errors="coerce").to_numpy(dtype=float)
@@ -140,7 +133,6 @@ longitude[valid_xy], latitude[valid_xy] = (
     transformer.transform(x[valid_xy], y[valid_xy])
 )
 
-# Validate Philadelphia-area coordinates
 valid_geo = (
     np.isfinite(longitude)
     & np.isfinite(latitude)
@@ -154,17 +146,43 @@ df["longitude"] = np.where(valid_geo, longitude, np.nan)
 df["latitude"] = np.where(valid_geo, latitude, np.nan)
 df["has_valid_coordinates"] = valid_geo
 
-# 10. Save cleaned dataset
+df["gis_point"] = pd.Series(
+    pd.NA,
+    index=df.index,
+    dtype="string"
+)
+
+df.loc[valid_geo, "gis_point"] = [
+    f"POINT({lon:.8f} {lat:.8f})"
+    for lon, lat in zip(
+        longitude[valid_geo],
+        latitude[valid_geo]
+    )
+]
+
 df.to_csv(OUTPUT, index=False)
 
-# 11. Print preprocessing summary
 print(f"Cleaned rows: {len(df):,}")
+print(f"Total columns: {len(df.columns)}")
 print(f"Duplicate parcels: {df['parcel_number'].duplicated().sum():,}")
 print(f"Valid geographic points: {df['has_valid_coordinates'].sum():,}")
+print(f"GIS points created: {df['gis_point'].notna().sum():,}")
 print(
     f"Residential candidates: "
     f"{df['is_residential_candidate'].sum():,}"
 )
+
 print("\nMissing values (%):")
 print((df.isna().mean() * 100).sort_values(ascending=False).head(12))
+
+print("\nSample geographic data:")
+print(
+    df[
+        ["parcel_number", "longitude", "latitude", "gis_point"]
+    ]
+    .dropna(subset=["gis_point"])
+    .head(5)
+    .to_string(index=False)
+)
+
 print(f"\nSaved cleaned dataset to: {OUTPUT}")
