@@ -4,49 +4,59 @@ import numpy as np
 import pandas as pd
 from pyproj import Transformer
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-INPUT = PROJECT_ROOT / "data/raw/opa_properties_public.csv"
-OUTPUT = PROJECT_ROOT / "data/processed/properties_cleaned.csv"
+ROOT = Path(__file__).resolve().parent.parent
+
+INPUT = ROOT / "data/original/opa_properties_public.csv"
+OUTPUT = ROOT / "data/cleaned/properties_import.csv"
+
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 
 REFERENCE_YEAR = 2026
 
 KEEP = [
-    "parcel_number", "pin", "location", "house_number",
-    "street_direction", "street_name", "street_designation",
-    "unit", "zip_code", "census_tract",
-    "category_code_description", "year_built",
-    "market_value", "total_area", "total_livable_area",
-    "number_of_bedrooms", "number_of_bathrooms",
-    "exterior_condition", "interior_condition",
-    "zoning", "shape"
+    "parcel_number",
+    "location",
+    "zip_code",
+    "census_tract",
+    "market_value",
+    "category_code_description",
+    "number_of_bedrooms",
+    "number_of_bathrooms",
+    "year_built",
+    "total_area",
+    "shape"
 ]
+
+print("Loading property dataset...", flush=True)
 
 df = pd.read_csv(
     INPUT,
     usecols=KEEP,
     dtype={
         "parcel_number": "string",
-        "pin": "string",
+        "location": "string",
         "zip_code": "string",
         "census_tract": "string",
-        "house_number": "string"
+        "category_code_description": "string",
+        "shape": "string"
     },
     low_memory=False
 )
 
-print(f"Original rows: {len(df):,}", flush=True)
+original_count = len(df)
+print(f"Original rows: {original_count:,}", flush=True)
 
 df["parcel_number"] = df["parcel_number"].str.strip()
+
 df = df.dropna(subset=["parcel_number"])
 df = df[df["parcel_number"] != ""]
-df = df.drop_duplicates(subset="parcel_number").copy()
+df = df.drop_duplicates(subset=["parcel_number"]).copy()
 
 text_cols = [
-    "pin", "location", "house_number", "street_direction",
-    "street_name", "street_designation", "unit", "zip_code",
-    "census_tract", "category_code_description",
-    "exterior_condition", "interior_condition", "zoning"
+    "location",
+    "zip_code",
+    "census_tract",
+    "category_code_description"
 ]
 
 for col in text_cols:
@@ -56,8 +66,9 @@ for col in text_cols:
         s.str.upper().isin(["", "NAN", "NONE", "NULL", "N/A"])
     )
 
-for col in ["location", "category_code_description", "zoning"]:
-    df[col] = df[col].str.upper()
+df["category_code_description"] = (
+    df["category_code_description"].str.upper()
+)
 
 df["address_normalized"] = (
     df["location"]
@@ -73,52 +84,52 @@ df["address_normalized"] = (
 )
 
 df["zip_code"] = df["zip_code"].str.extract(
-    r"(\d{5})", expand=False
+    r"(\d{5})",
+    expand=False
 )
 
 numeric_cols = [
-    "year_built", "market_value", "total_area",
-    "total_livable_area", "number_of_bedrooms",
-    "number_of_bathrooms"
+    "market_value",
+    "number_of_bedrooms",
+    "number_of_bathrooms",
+    "year_built",
+    "total_area"
 ]
 
 for col in numeric_cols:
     df[col] = pd.to_numeric(df[col], errors="coerce")
 
+df["market_value"] = df["market_value"].where(
+    df["market_value"] >= 0
+)
+
+df["total_area"] = df["total_area"].where(
+    df["total_area"] > 0
+)
+
 df["year_built"] = df["year_built"].where(
     df["year_built"].between(1700, REFERENCE_YEAR)
 )
 
-for col in ["market_value", "total_area", "total_livable_area"]:
-    df[col] = df[col].where(df[col] > 0)
-
 for col in ["number_of_bedrooms", "number_of_bathrooms"]:
-    df[col] = df[col].where(df[col].between(0, 100))
+    df[col] = df[col].where(
+        df[col].between(0, 100)
+    )
 
-df["property_age"] = REFERENCE_YEAR - df["year_built"]
+print("Converting coordinates...", flush=True)
 
-residential_categories = {
-    "SINGLE FAMILY",
-    "MULTI FAMILY",
-    "APARTMENTS > 4 UNITS",
-    "MIXED USE"
-}
-
-df["is_residential_candidate"] = (
-    df["category_code_description"]
-    .str.replace(r"\s+", " ", regex=True)
-    .isin(residential_categories)
-)
-
-print("Transforming geographic coordinates...", flush=True)
-
-xy = df["shape"].astype("string").str.extract(
+xy = df["shape"].str.extract(
     r"^SRID=2272;POINT\s*\(\s*"
     r"([-+\d.eE]+)\s+([-+\d.eE]+)\s*\)$"
 )
 
-x = pd.to_numeric(xy[0], errors="coerce").to_numpy(dtype=float)
-y = pd.to_numeric(xy[1], errors="coerce").to_numpy(dtype=float)
+x = pd.to_numeric(
+    xy[0], errors="coerce"
+).to_numpy(dtype=float)
+
+y = pd.to_numeric(
+    xy[1], errors="coerce"
+).to_numpy(dtype=float)
 
 valid_xy = np.isfinite(x) & np.isfinite(y)
 
@@ -126,11 +137,16 @@ longitude = np.full(len(df), np.nan)
 latitude = np.full(len(df), np.nan)
 
 transformer = Transformer.from_crs(
-    "EPSG:2272", "EPSG:4326", always_xy=True
+    "EPSG:2272",
+    "EPSG:4326",
+    always_xy=True
 )
 
 longitude[valid_xy], latitude[valid_xy] = (
-    transformer.transform(x[valid_xy], y[valid_xy])
+    transformer.transform(
+        x[valid_xy],
+        y[valid_xy]
+    )
 )
 
 valid_geo = (
@@ -142,9 +158,13 @@ valid_geo = (
     & (latitude <= 40.2)
 )
 
-df["longitude"] = np.where(valid_geo, longitude, np.nan)
-df["latitude"] = np.where(valid_geo, latitude, np.nan)
-df["has_valid_coordinates"] = valid_geo
+df["longitude"] = np.where(
+    valid_geo, longitude, np.nan
+)
+
+df["latitude"] = np.where(
+    valid_geo, latitude, np.nan
+)
 
 df["gis_point"] = pd.Series(
     pd.NA,
@@ -160,29 +180,42 @@ df.loc[valid_geo, "gis_point"] = [
     )
 ]
 
+final_columns = [
+    "parcel_number",
+    "location",
+    "address_normalized",
+    "zip_code",
+    "census_tract",
+    "market_value",
+    "category_code_description",
+    "number_of_bedrooms",
+    "number_of_bathrooms",
+    "year_built",
+    "total_area",
+    "longitude",
+    "latitude",
+    "gis_point"
+]
+
+df = df[final_columns].copy()
+
 df.to_csv(OUTPUT, index=False)
 
+print("\n===== CLEANING SUMMARY =====")
+print(f"Original rows: {original_count:,}")
 print(f"Cleaned rows: {len(df):,}")
 print(f"Total columns: {len(df.columns)}")
-print(f"Duplicate parcels: {df['parcel_number'].duplicated().sum():,}")
-print(f"Valid geographic points: {df['has_valid_coordinates'].sum():,}")
-print(f"GIS points created: {df['gis_point'].notna().sum():,}")
-print(
-    f"Residential candidates: "
-    f"{df['is_residential_candidate'].sum():,}"
-)
+print(f"Duplicates: {df['parcel_number'].duplicated().sum():,}")
+print(f"Valid GIS points: {df['gis_point'].notna().sum():,}")
 
 print("\nMissing values (%):")
-print((df.isna().mean() * 100).sort_values(ascending=False).head(12))
-
-print("\nSample geographic data:")
 print(
-    df[
-        ["parcel_number", "longitude", "latitude", "gis_point"]
-    ]
-    .dropna(subset=["gis_point"])
-    .head(5)
-    .to_string(index=False)
+    (df.isna().mean() * 100)
+    .round(2)
+    .sort_values(ascending=False)
 )
 
-print(f"\nSaved cleaned dataset to: {OUTPUT}")
+print("\nFinal columns:")
+print(df.columns.tolist())
+
+print(f"\nSaved to: {OUTPUT}", flush=True)
