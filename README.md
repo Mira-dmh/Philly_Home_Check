@@ -12,19 +12,21 @@ them in `data/original/` using these exact filenames:
 - `opa_properties_public.csv`
 - `incidents_part1_part2.csv`
 - `violations.csv`
+- `septa_stops.csv`
+- `septa_stop_routes.csv`
 
 ## Run
 
-Python 3 is the only requirement. Clean incident data with:
+Python 3 is the only requirement. Run the complete, reproducible cleaning
+pipeline for property, violation, crime-incident, SEPTA-stop, and stop-route
+data with:
 
 ```bash
-python3 test/clean_incidents.py
+python3 test/prepare_database_imports.py
 ```
 
-Match violations to properties with:
-
-```bash
-python3 test/match_violations_to_properties.py
-```
-
-Generated CSV files are written to `data/cleaned/`. Both source and generated
+The pipeline writes database-import CSVs, rejection logs, a run summary, and
+property-level violation summaries to `data/cleaned/`. It keeps valid SEPTA
+stops with missing coordinates for relational imports, while leaving their
+coordinates blank so they are excluded from distance queries. Source and generated
+CSV files remain local and are ignored by Git.

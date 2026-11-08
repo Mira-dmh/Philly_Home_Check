@@ -5,6 +5,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE TABLE properties (
     parcel_number VARCHAR(9) PRIMARY KEY,
     location TEXT NOT NULL,
+    address_normalized TEXT NOT NULL,
     owner_1 TEXT,
     owner_2 TEXT,
     zip_code VARCHAR(10),
@@ -14,8 +15,13 @@ CREATE TABLE properties (
     building_code_description TEXT,
     category_code TEXT,
     category_code_description TEXT,
+    census_tract TEXT,
+    number_of_bathrooms INTEGER,
+    number_of_bedrooms INTEGER,
     total_livable_area NUMERIC(12, 2),
     year_built INTEGER,
+    building_age INTEGER,
+    is_residential BOOLEAN,
     latitude NUMERIC(10, 7),
     longitude NUMERIC(10, 7),
     geom GEOGRAPHY(POINT, 4326)
@@ -28,8 +34,12 @@ CREATE TABLE violations (
     opa_account_num VARCHAR(9),
     property_parcel_number VARCHAR(9),
     violation_date DATE,
+    case_create_date DATE,
+    violation_resolution_date DATE,
+    resolution_time_days INTEGER,
     violation_code VARCHAR(50),
     violation_code_title TEXT,
+    violation_category TEXT,
     violation_status TEXT,
     case_status TEXT,
     address TEXT,
@@ -52,7 +62,7 @@ CREATE TABLE violations (
 
 -- 3. Cleaned police incident records
 CREATE TABLE incidents (
-    incident_id BIGINT PRIMARY KEY,
+    incident_id TEXT PRIMARY KEY,
     dc_dist VARCHAR(10),
     psa VARCHAR(10),
     dispatch_date_time TIMESTAMPTZ,
@@ -64,6 +74,7 @@ CREATE TABLE incidents (
     offense_category TEXT,
     latitude NUMERIC(10, 7) NOT NULL,
     longitude NUMERIC(10, 7) NOT NULL,
+    geom_wkt TEXT NOT NULL,
     geom GEOGRAPHY(POINT, 4326) NOT NULL,
 
     CONSTRAINT valid_incident_latitude
@@ -77,18 +88,18 @@ CREATE TABLE incidents (
 CREATE TABLE septa_stops (
     stop_id TEXT PRIMARY KEY,
     stop_name TEXT NOT NULL,
-    latitude NUMERIC(10, 7) NOT NULL,
-    longitude NUMERIC(10, 7) NOT NULL,
+    latitude NUMERIC(10, 7),
+    longitude NUMERIC(10, 7),
     location_type INTEGER,
     feed TEXT,
     route_count INTEGER,
-    geom GEOGRAPHY(POINT, 4326) NOT NULL,
+    geom GEOGRAPHY(POINT, 4326),
 
-    CONSTRAINT valid_stop_latitude
-        CHECK (latitude BETWEEN -90 AND 90),
-
-    CONSTRAINT valid_stop_longitude
-        CHECK (longitude BETWEEN -180 AND 180)
+    CONSTRAINT valid_stop_coordinates
+        CHECK (
+            (latitude IS NULL AND longitude IS NULL)
+            OR (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
+        )
 );
 
 -- 5. SEPTA routes available at each stop
@@ -100,7 +111,7 @@ CREATE TABLE septa_stop_routes (
     route_type INTEGER,
     feed TEXT NOT NULL,
 
-    PRIMARY KEY (stop_id, route_id, feed),
+    PRIMARY KEY (stop_id, route_id),
 
     CONSTRAINT fk_stop_route_stop
         FOREIGN KEY (stop_id)
