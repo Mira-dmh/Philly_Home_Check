@@ -1,0 +1,35 @@
+const express = require('express');
+const cors = require('cors');
+const config = require('./config');
+const routes = require('./routes');
+const ormRoutes = require('./orm_routes');
+
+const app = express();
+app.use(cors({
+  origin: '*',
+}));
+
+// We use express to define our various API endpoints and
+// provide their handlers that we implemented in routes.js
+app.get('/property/:parcel_number', routes.property);                       // Q1
+app.get('/properties', routes.properties);                                  // Q2
+app.get('/property_violations/:opa_account_num', routes.property_violations); // Q3
+app.get('/incident_categories', routes.incident_categories);                // Q4
+app.get('/resolution_time/:opa_account_num', routes.resolution_time);       // Q5
+app.get('/nearby_incidents/:parcel_number', routes.nearby_incidents);       // Q6
+app.get('/high_violation_properties', routes.high_violation_properties);    // Q7
+app.get('/stop_routes/:stop_id', routes.stop_routes);                       // Q8
+app.get('/high_violation_routes', routes.high_violation_routes);            // Q9
+app.get('/open_violations', routes.open_violations);                        // Q10
+
+// The same data as /properties (Q2) served through the Drizzle ORM, implemented in orm_routes.js
+app.get('/orm/properties', ormRoutes.orm_properties);
+
+// Only listen when run directly (npm start), so the Jest tests can import app without holding a port open
+if (require.main === module) {
+  app.listen(config.server_port, () => {
+    console.log(`Server running at http://${config.server_host}:${config.server_port}/`)
+  });
+}
+
+module.exports = app;

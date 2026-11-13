@@ -1,0 +1,17 @@
+{
+  "property": {
+    "parcel_number": "33185300",
+    "address_normalized": "912 S 58TH ST",
+    "zip_code": "19143",
+    "market_value": 186600,
+    "year_built": 1920
+  },
+  "property_violations": [
+    { "opa_account_num": "033185300", "category": "Property Maintenance", "violation_count": 6 },
+    { "opa_account_num": "033185300", "category": "Administrative", "violation_count": 2 }
+  ],
+  "stop_routes": [
+    { "stop_id": "bus_10", "stop_name": "Roosevelt Blvd & Woodward St", "short_name": "1", "long_name": "Parx Casino to 54th-City", "route_type": 3 },
+    { "stop_id": "bus_10", "stop_name": "Roosevelt Blvd & Woodward St", "short_name": "14", "long_name": "FTC to Neshaminy/Oxford Valley", "route_type": 3 }
+  ]
+}

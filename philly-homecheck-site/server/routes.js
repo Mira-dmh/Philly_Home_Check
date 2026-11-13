@@ -1,0 +1,487 @@
+const { Pool, types } = require('pg');
+const config = require('./config.json');
+
+// Override the default parsing for BIGINT (PostgreSQL type ID 20) so COUNT(*) comes back as a number
+types.setTypeParser(20, val => parseInt(val, 10)); // DO NOT DELETE THIS (same as HW4)
+// NUMERIC (type ID 1700) is returned as a string by default; parse it so market_value,
+// bathrooms and the ROUND(...) results come back as JSON numbers.
+types.setTypeParser(1700, val => parseFloat(val));
+
+// Create PostgreSQL connection using database credentials provided in config.json
+// (config.json is gitignored; copy config.example.json and fill it in)
+const connection = new Pool({
+  host: config.rds_host,
+  user: config.rds_user,
+  password: config.rds_password,
+  port: config.rds_port,
+  database: config.rds_db,
+  ssl: {
+    rejectUnauthorized: false,
+  },
+  connectionTimeoutMillis: 10000,
+  // Long-running analytic queries (Q7, Q9) are cancelled by Postgres after this many ms
+  statement_timeout: Number(config.statement_timeout_ms ?? 120000),
+});
+connection.connect((err, client, release) => {
+  if (err) return console.log(err);
+  release();
+});
+
+/***********
+ * HELPERS *
+ ***********/
+
+// Optional pagination, same convention as HW4 (page is 1-indexed, page_size defaults to 10).
+// If page is not given, all rows are returned. Values are appended as placeholders, never concatenated.
+const paginate = (sql, params, query) => {
+  const page = parseInt(query.page, 10);
+  if (!page || page < 1) return { sql, params };
+  const pageSize = parseInt(query.page_size, 10) > 0 ? parseInt(query.page_size, 10) : 10;
+  const n = params.length;
+  return {
+    sql: `${sql}\nLIMIT $${n + 1} OFFSET $${n + 2}`,
+    params: [...params, pageSize, (page - 1) * pageSize],
+  };
+};
+
+const isNumber = (v) => v !== '' && v !== null && v !== undefined && !Number.isNaN(Number(v));
+
+// Q7 and Q9 take no parameters but scan every property/violation (~20 s each on RDS).
+// Their full result is cached in memory for CACHE_TTL_MS so paging through the
+// table in the client does not re-run the whole query for every page.
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const cache = new Map();
+const cachedRows = async (key, sql) => {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.time < CACHE_TTL_MS) return hit.rows;
+  const data = await connection.query(sql);
+  cache.set(key, { time: Date.now(), rows: data.rows });
+  return data.rows;
+};
+// Same page/page_size convention as paginate(), applied to an in-memory array
+const pageRows = (rows, query) => {
+  const page = parseInt(query.page, 10);
+  if (!page || page < 1) return rows;
+  const pageSize = parseInt(query.page_size, 10) > 0 ? parseInt(query.page_size, 10) : 10;
+  return rows.slice((page - 1) * pageSize, page * pageSize);
+};
+
+/**********
+ * ROUTES *
+ **********/
+
+// Route 1 (Q1): GET /property/:parcel_number
+// Basic information about one property by its OPA parcel number
+const property = async function(req, res) {
+  try {
+    const data = await connection.query(`
+      SELECT parcel_number, address_normalized, zip_code, market_value, year_built
+      FROM properties
+      WHERE parcel_number = $1
+    `, [req.params.parcel_number]);
+    res.json(data.rows[0] ?? {});
+  } catch (err) {
+    console.log(err);
+    res.json({});
+  }
+}
+
+// Route 2 (Q2): GET /properties?zip_code=19104&min_value=150000&max_value=700000[&page=1&page_size=10]
+// Residential properties in a ZIP code within a market value range, most expensive first
+const properties = async function(req, res) {
+  const zipCode = req.query.zip_code ?? '19104';
+  const minValue = req.query.min_value ?? 150000;
+  const maxValue = req.query.max_value ?? 700000;
+  if (!isNumber(minValue) || !isNumber(maxValue)) {
+    return res.status(400).json({ error: 'min_value and max_value must be numbers' });
+  }
+
+  const { sql, params } = paginate(`
+      SELECT parcel_number, address_normalized, market_value, number_of_bedrooms, number_of_bathrooms
+      FROM properties
+      WHERE zip_code = $1
+        AND market_value BETWEEN $2 AND $3
+      ORDER BY market_value DESC NULLS LAST`, [zipCode, minValue, maxValue], req.query);
+
+  try {
+    const data = await connection.query(sql, params);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 3 (Q3): GET /property_violations/:opa_account_num
+// Number of violations in each category for one property, most frequent first
+const property_violations = async function(req, res) {
+  try {
+    const data = await connection.query(`
+      SELECT
+          opa_account_num,
+          category,
+          COUNT(*) AS violation_count
+      FROM Violations
+      WHERE opa_account_num = $1
+      GROUP BY opa_account_num, category
+      ORDER BY violation_count DESC
+    `, [req.params.opa_account_num]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 4 (Q4): GET /incident_categories[?start_date=2026-01-01]
+// Number of incidents per offense category per year, starting from start_date
+const incident_categories = async function(req, res) {
+  const startDate = req.query.start_date ?? '2026-01-01';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return res.status(400).json({ error: 'start_date must be YYYY-MM-DD' });
+  }
+  try {
+    const data = await connection.query(`
+      SELECT EXTRACT(YEAR FROM incident_date)::INTEGER AS year,
+             offense_category,
+             COUNT(*) AS incident_count
+      FROM incidents
+      WHERE incident_date >= $1::DATE
+      GROUP BY 1, 2
+      ORDER BY year DESC, incident_count DESC
+    `, [startDate]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 5 (Q5, complex): GET /resolution_time/:opa_account_num
+// Property-level average resolution time per category compared with the citywide average
+const resolution_time = async function(req, res) {
+  try {
+    const data = await connection.query(`
+      WITH valid_violations AS (
+          SELECT
+              opa_account_num,
+              category,
+              EXTRACT(
+                  EPOCH FROM (
+                      violationresolutiondate - violationdate
+                  )
+              ) / 86400.0 AS resolution_days
+          FROM Violations
+          WHERE violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
+      ),
+      city_avg AS (
+          SELECT
+              category,
+              AVG(resolution_days) AS city_avg_days
+          FROM valid_violations
+          GROUP BY category
+      ),
+      property_avg AS (
+          SELECT
+              opa_account_num,
+              category,
+              COUNT(*) AS violations_with_resolution_time,
+              AVG(resolution_days) AS property_avg_days
+          FROM valid_violations
+          WHERE opa_account_num = $1
+          GROUP BY opa_account_num, category
+      )
+      SELECT
+          p.opa_account_num,
+          p.category,
+          p.violations_with_resolution_time,
+          ROUND(p.property_avg_days::NUMERIC, 2)
+              AS property_avg_resolution_days,
+          ROUND(c.city_avg_days::NUMERIC, 2)
+              AS city_avg_resolution_days,
+          ROUND(
+              (p.property_avg_days - c.city_avg_days)::NUMERIC,
+              2
+          ) AS difference_days,
+          CASE
+              WHEN p.property_avg_days > c.city_avg_days
+                  THEN 'Above Average'
+              WHEN p.property_avg_days < c.city_avg_days
+                  THEN 'Below Average'
+              ELSE 'Equal to Average'
+          END AS comparison
+      FROM property_avg p
+      JOIN city_avg c
+          ON p.category = c.category
+      ORDER BY p.property_avg_days DESC
+    `, [req.params.opa_account_num]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 6 (Q6, complex): GET /nearby_incidents/:parcel_number[?radius_meters=1000]
+// Incidents within 1 km (default) of a property, counted and ranked by offense category
+const nearby_incidents = async function(req, res) {
+  const radius = req.query.radius_meters ?? 1000;
+  if (!isNumber(radius) || Number(radius) <= 0 || Number(radius) > 5000) {
+    return res.status(400).json({ error: 'radius_meters must be a number between 0 and 5000' });
+  }
+  try {
+    const data = await connection.query(`
+      WITH selected_property AS (
+          SELECT parcel_number, address_normalized, gis_point
+          FROM properties
+          WHERE parcel_number = $1 AND gis_point IS NOT NULL
+      ), nearby_incidents AS (
+          SELECT p.parcel_number, p.address_normalized, i.offense_category,
+                 ST_Distance(p.gis_point, i.geog) AS distance_meters
+          FROM selected_property AS p
+          JOIN incidents AS i ON ST_DWithin(p.gis_point, i.geog, $2)
+      ), category_counts AS (
+          SELECT parcel_number, address_normalized, offense_category,
+                 COUNT(*) AS incident_count,
+                 ROUND(AVG(distance_meters)) AS avg_distance_meters
+          FROM nearby_incidents
+          GROUP BY parcel_number, address_normalized, offense_category
+      )
+      SELECT *, DENSE_RANK() OVER (
+          PARTITION BY parcel_number ORDER BY incident_count DESC
+      ) AS frequency_rank
+      FROM category_counts
+      ORDER BY incident_count DESC, offense_category
+    `, [req.params.parcel_number, Number(radius)]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 7 (Q7, complex): GET /high_violation_properties[?page=1&page_size=10]
+// Properties with above-average violation counts that have a SEPTA stop within 500 m
+const high_violation_properties = async function(req, res) {
+  const sql = `
+      WITH violation_counts AS (
+          SELECT
+              p.parcel_number,
+              p.address_normalized,
+              p.gis_point,
+              COUNT(v.violationnumber) AS violation_count
+          FROM properties AS p
+          JOIN violations AS v
+              ON v.opa_account_num = p.parcel_number
+          WHERE p.gis_point IS NOT NULL
+          GROUP BY
+              p.parcel_number,
+              p.address_normalized,
+              p.gis_point
+      ),
+      above_average AS (
+          SELECT *
+          FROM violation_counts
+          WHERE violation_count > (
+              SELECT AVG(violation_count)
+              FROM violation_counts
+          )
+      ),
+      nearby_stops AS (
+          SELECT
+              a.parcel_number,
+              a.address_normalized,
+              a.violation_count,
+              s.stop_id,
+              ST_Distance(
+                  a.gis_point::geography,
+                  s.geog
+              ) AS distance_meters
+          FROM above_average AS a
+          JOIN septa_stops AS s
+              ON s.geog IS NOT NULL
+              AND ST_DWithin(
+                  a.gis_point::geography,
+                  s.geog,
+                  500
+              )
+      )
+      SELECT
+          parcel_number,
+          address_normalized,
+          violation_count,
+          COUNT(DISTINCT stop_id) AS nearby_stop_count,
+          ROUND(MIN(distance_meters)) AS nearest_stop_meters
+      FROM nearby_stops
+      GROUP BY
+          parcel_number,
+          address_normalized,
+          violation_count
+      ORDER BY
+          violation_count DESC,
+          nearest_stop_meters`;
+
+  try {
+    const rows = await cachedRows('q7', sql);
+    res.json(pageRows(rows, req.query));
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 8 (Q8): GET /stop_routes/:stop_id
+// All SEPTA routes serving one stop
+const stop_routes = async function(req, res) {
+  try {
+    const data = await connection.query(`
+      SELECT s.stop_id, s.stop_name, r.short_name, r.long_name, r.route_type
+      FROM septa_stops AS s
+      JOIN stop_routes AS sr
+          ON sr.stop_id = s.stop_id
+      JOIN septa_transit_routes AS r
+          ON r.route_id = sr.route_id
+      WHERE s.stop_id = $1
+      ORDER BY r.short_name NULLS LAST, r.long_name
+    `, [req.params.stop_id]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 9 (Q9, complex): GET /high_violation_routes[?page=1&page_size=10]
+// SEPTA routes serving stops within 750 m of top-10% violation properties, ranked
+const high_violation_routes = async function(req, res) {
+  const sql = `
+      WITH property_violation_counts AS (
+          SELECT
+              p.parcel_number,
+              p.gis_point,
+              COUNT(v.violationnumber) AS violation_count
+          FROM properties AS p
+          JOIN violations AS v
+              ON v.opa_account_num = p.parcel_number
+          WHERE p.gis_point IS NOT NULL
+          GROUP BY p.parcel_number, p.gis_point
+      ),
+      high_violation_properties AS (
+          SELECT *
+          FROM property_violation_counts
+          WHERE violation_count >= (
+              SELECT percentile_cont(0.9)
+                  WITHIN GROUP (ORDER BY violation_count)
+              FROM property_violation_counts
+          )
+      ),
+      nearby_stop_routes AS (
+          SELECT DISTINCT
+              h.parcel_number,
+              s.stop_id,
+              sr.route_id
+          FROM high_violation_properties AS h
+          JOIN septa_stops AS s
+              ON s.geog IS NOT NULL
+              AND ST_DWithin(
+                  h.gis_point::geography,
+                  s.geog,
+                  750
+              )
+          JOIN stop_routes AS sr
+              ON sr.stop_id = s.stop_id
+      ),
+      route_counts AS (
+          SELECT
+              r.route_id,
+              r.short_name,
+              r.long_name,
+              COUNT(DISTINCT n.parcel_number)
+                  AS high_violation_properties_served,
+              COUNT(DISTINCT n.stop_id)
+                  AS nearby_stops
+          FROM nearby_stop_routes AS n
+          JOIN septa_transit_routes AS r
+              ON r.route_id = n.route_id
+          GROUP BY r.route_id, r.short_name, r.long_name
+      )
+      SELECT
+          *,
+          DENSE_RANK() OVER (
+              ORDER BY high_violation_properties_served DESC,
+                       nearby_stops DESC
+          ) AS route_rank
+      FROM route_counts
+      ORDER BY route_rank, route_id`;
+
+  try {
+    const rows = await cachedRows('q9', sql);
+    res.json(pageRows(rows, req.query));
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Route 10 (Q10, complex): GET /open_violations?address=912 S 58TH ST
+// Open violations at a property (looked up by address), grouped by category, with the oldest one's age
+const open_violations = async function(req, res) {
+  const address = req.query.address;
+  if (!address || !address.trim()) {
+    return res.status(400).json({ error: 'address query parameter is required' });
+  }
+  try {
+    const data = await connection.query(`
+      WITH selected_property AS (
+          SELECT parcel_number, address_normalized
+          FROM properties
+          WHERE UPPER(TRIM(address_normalized)) =
+                UPPER(TRIM($1))
+      ),
+      open_violations AS (
+          SELECT
+              p.parcel_number,
+              p.address_normalized,
+              v.category,
+              v.violationdate
+          FROM selected_property p
+          JOIN violations v
+              ON v.opa_account_num = p.parcel_number
+          WHERE v.violationstatus = 'OPEN'
+      )
+      SELECT
+          parcel_number,
+          address_normalized,
+          category,
+          COUNT(*) AS open_violation_count,
+          MIN(violationdate) AS oldest_violation_date,
+          CURRENT_DATE -
+              (MIN(violationdate) AT TIME ZONE 'America/New_York')::DATE
+              AS oldest_violation_age_days
+      FROM open_violations
+      GROUP BY parcel_number, address_normalized, category
+      ORDER BY open_violation_count DESC,
+               oldest_violation_age_days DESC
+    `, [address]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+module.exports = {
+  connection,
+  property,
+  properties,
+  property_violations,
+  incident_categories,
+  resolution_time,
+  nearby_incidents,
+  high_violation_properties,
+  stop_routes,
+  high_violation_routes,
+  open_violations,
+}
