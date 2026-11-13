@@ -30,11 +30,11 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
       style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}
     >
       <Box className='modal-card'>
-        <p className='eyebrow'>Parcel {parcelNumber} · ZIP {propertyData.zip_code ?? '—'}</p>
+        <p className='eyebrow'>Philadelphia, PA {propertyData.zip_code ?? ''}</p>
         <h2>{propertyData.address_normalized ?? 'Loading…'}</h2>
-        <p>Market value: <strong>{formatCurrency(propertyData.market_value)}</strong></p>
+        <p>Assessed market value: <strong>{formatCurrency(propertyData.market_value)}</strong></p>
         <p>Year built: {propertyData.year_built ?? '—'}</p>
-        <p className='chart-title'>Violations by category</p>
+        <p className='chart-title'>Code violations since 2019, by type</p>
         {violationData.length
           ? (
             <ResponsiveContainer height={Math.max(120, violationData.length * 40)}>
@@ -46,9 +46,9 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
               </BarChart>
             </ResponsiveContainer>
           )
-          : <p className='demo-note'>No recorded violations.</p>}
+          : <p className='demo-note'>No code violations recorded since 2019.</p>}
         <Box style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
-          <NavLink className='button button-primary' to={`/properties/${parcelNumber}`} onClick={handleClose}>Full report <span aria-hidden='true'>→</span></NavLink>
+          <NavLink className='button button-primary' to={`/properties/${encodeURIComponent(parcelNumber)}`} onClick={handleClose}>Full report <span aria-hidden='true'>→</span></NavLink>
           <Button onClick={handleClose}>Close</Button>
         </Box>
       </Box>

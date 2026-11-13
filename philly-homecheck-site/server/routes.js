@@ -51,12 +51,21 @@ const isNumber = (v) => v !== '' && v !== null && v !== undefined && !Number.isN
 // table in the client does not re-run the whole query for every page.
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const cache = new Map();
+// Requests that arrive while the query is still running share the same pending query
+// instead of each starting another ~20 s scan (several at once can exceed the statement timeout).
+const pending = new Map();
 const cachedRows = async (key, sql) => {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.time < CACHE_TTL_MS) return hit.rows;
-  const data = await connection.query(sql);
-  cache.set(key, { time: Date.now(), rows: data.rows });
-  return data.rows;
+  if (!pending.has(key)) {
+    pending.set(key, connection.query(sql)
+      .then(data => {
+        cache.set(key, { time: Date.now(), rows: data.rows });
+        return data.rows;
+      })
+      .finally(() => pending.delete(key)));
+  }
+  return pending.get(key);
 };
 // Same page/page_size convention as paginate(), applied to an in-memory array
 const pageRows = (rows, query) => {
@@ -472,6 +481,140 @@ const open_violations = async function(req, res) {
   }
 }
 
+/*********************************************************************
+ * AUXILIARY ROUTES (not part of Q1-Q10)                             *
+ * Users don't know OPA parcel numbers or SEPTA stop IDs, so the     *
+ * client searches by address / stop name with these routes and then *
+ * passes the parcel number / stop ID to the Q1-Q10 routes above.    *
+ *********************************************************************/
+
+// Escape the LIKE wildcards % and _ (and the escape character \) in user input,
+// so a search for "50%" matches the literal text instead of acting as a pattern.
+const escapeLike = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+// Validates the optional limit query parameter (default 10, at most 25)
+const parseLimit = (limit) => {
+  if (limit === undefined) return 10;
+  if (!isNumber(limit) || !Number.isInteger(Number(limit)) || Number(limit) < 1 || Number(limit) > 25) return null;
+  return Number(limit);
+};
+
+// Auxiliary route A1: GET /search_properties?address=58th st[&limit=10]
+// Address autocomplete. Case-insensitive "contains" match on address_normalized; addresses that
+// start with the search text are listed first. Condo buildings have many parcels with the same
+// address, so results are grouped by address + ZIP and parcel_count says how many parcels share it.
+const search_properties = async function(req, res) {
+  const address = (req.query.address ?? '').trim();
+  const limit = parseLimit(req.query.limit);
+  if (address.length < 2) {
+    return res.status(400).json({ error: 'address must contain at least 2 characters' });
+  }
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit must be an integer between 1 and 25' });
+  }
+  try {
+    const data = await connection.query(`
+      SELECT
+          MIN(parcel_number) AS parcel_number,
+          address_normalized,
+          zip_code,
+          COUNT(*) AS parcel_count
+      FROM properties
+      WHERE address_normalized ILIKE '%' || $1 || '%'
+      GROUP BY address_normalized, zip_code
+      ORDER BY (address_normalized ILIKE $1 || '%') DESC,
+               address_normalized,
+               zip_code
+      LIMIT $2
+    `, [escapeLike(address), limit]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Auxiliary route A2: GET /search_stops?name=30th st[&limit=10]
+// SEPTA stop autocomplete. Case-insensitive "contains" match on stop_name; names that start with
+// the search text are listed first. Only stops served by at least one route are returned (this skips
+// station entrances/elevators that have no routes). Each stop lists the routes that serve it, so stops
+// with the same name (e.g. the two directions of a street corner) can be told apart.
+const search_stops = async function(req, res) {
+  const name = (req.query.name ?? '').trim();
+  const limit = parseLimit(req.query.limit);
+  if (name.length < 2) {
+    return res.status(400).json({ error: 'name must contain at least 2 characters' });
+  }
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit must be an integer between 1 and 25' });
+  }
+  try {
+    const data = await connection.query(`
+      SELECT
+          s.stop_id,
+          s.stop_name,
+          STRING_AGG(DISTINCT r.short_name, ', ') AS routes,
+          MIN(r.route_type) AS route_type
+      FROM septa_stops AS s
+      JOIN stop_routes AS sr
+          ON sr.stop_id = s.stop_id
+      JOIN septa_transit_routes AS r
+          ON r.route_id = sr.route_id
+      WHERE s.stop_name ILIKE '%' || $1 || '%'
+      GROUP BY s.stop_id, s.stop_name
+      ORDER BY (s.stop_name ILIKE $1 || '%') DESC,
+               s.stop_name,
+               s.stop_id
+      LIMIT $2
+    `, [escapeLike(name), limit]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
+// Auxiliary route A3: GET /nearby_stops/:parcel_number[?radius_meters=500&limit=10]
+// SEPTA stops within radius_meters (default 500, at most 2000) of one property, nearest first,
+// with the routes serving each stop. Used for "Transit stops near this home".
+const nearby_stops = async function(req, res) {
+  const radius = req.query.radius_meters ?? 500;
+  const limit = parseLimit(req.query.limit);
+  if (!isNumber(radius) || Number(radius) <= 0 || Number(radius) > 2000) {
+    return res.status(400).json({ error: 'radius_meters must be a number between 0 and 2000' });
+  }
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit must be an integer between 1 and 25' });
+  }
+  try {
+    const data = await connection.query(`
+      SELECT
+          s.stop_id,
+          s.stop_name,
+          ROUND(ST_Distance(p.gis_point::geography, s.geog)) AS distance_meters,
+          STRING_AGG(DISTINCT r.short_name, ', ') AS routes,
+          MIN(r.route_type) AS route_type
+      FROM properties AS p
+      JOIN septa_stops AS s
+          ON s.geog IS NOT NULL
+          AND ST_DWithin(p.gis_point::geography, s.geog, $2)
+      LEFT JOIN stop_routes AS sr
+          ON sr.stop_id = s.stop_id
+      LEFT JOIN septa_transit_routes AS r
+          ON r.route_id = sr.route_id
+      WHERE p.parcel_number = $1
+        AND p.gis_point IS NOT NULL
+      GROUP BY s.stop_id, s.stop_name, p.gis_point, s.geog
+      ORDER BY distance_meters, s.stop_name
+      LIMIT $3
+    `, [req.params.parcel_number, Number(radius), limit]);
+    res.json(data.rows);
+  } catch (err) {
+    console.log(err);
+    res.json([]);
+  }
+}
+
 module.exports = {
   connection,
   property,
@@ -484,4 +627,7 @@ module.exports = {
   stop_routes,
   high_violation_routes,
   open_violations,
+  search_properties,
+  search_stops,
+  nearby_stops,
 }

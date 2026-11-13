@@ -164,3 +164,96 @@ test('SQL injection attempt is treated as a plain value', async () => {
       expect(res.body).toStrictEqual({});
     });
 });
+
+/*******************************************************************
+ * Auxiliary routes: address / stop-name search, stops near a home *
+ *******************************************************************/
+
+test('GET /search_properties finds an address by part of it', async () => {
+  await supertest(app).get('/search_properties?address=912 s 58th')
+    .expect(200)
+    .then((res) => {
+      expect(res.body).toContainEqual({
+        parcel_number: '33185300',
+        address_normalized: '912 S 58TH ST',
+        zip_code: '19143',
+        parcel_count: 1,
+      });
+    });
+});
+
+test('GET /search_properties lists addresses starting with the text first, respects limit', async () => {
+  await supertest(app).get('/search_properties?address=5400 lindbergh&limit=5')
+    .expect(200)
+    .then((res) => {
+      expect(res.body.length).toBeGreaterThan(0);
+      expect(res.body.length).toBeLessThanOrEqual(5);
+      expect(res.body[0].address_normalized).toEqual('5400 LINDBERGH BLVD');
+      expect(res.body[0]).toStrictEqual({
+        parcel_number: expect.any(String),
+        address_normalized: expect.any(String),
+        zip_code: expect.any(String),
+        parcel_count: expect.any(Number),
+      });
+    });
+});
+
+test('GET /search_properties validation and wildcard escaping', async () => {
+  await supertest(app).get('/search_properties').expect(400);
+  await supertest(app).get('/search_properties?address=1').expect(400);
+  await supertest(app).get('/search_properties?address=walnut&limit=100').expect(400);
+  // % and _ are matched literally, so they do not turn into "match everything"
+  await supertest(app).get('/search_properties?address=%25%25')
+    .expect(200)
+    .then((res) => {
+      expect(res.body).toStrictEqual([]);
+    });
+});
+
+test('GET /search_stops finds a stop by name with the routes serving it', async () => {
+  await supertest(app).get('/search_stops?name=roosevelt blvd %26 woodward')
+    .expect(200)
+    .then((res) => {
+      const stop = res.body.find(s => s.stop_id === 'bus_10');
+      expect(stop).toStrictEqual({
+        stop_id: 'bus_10',
+        stop_name: 'Roosevelt Blvd & Woodward St',
+        routes: expect.any(String),
+        route_type: 3,
+      });
+      // every stop returned by the search has at least one route, so Q8 returns data for it
+      res.body.forEach(s => expect(s.routes.length).toBeGreaterThan(0));
+    });
+});
+
+test('GET /search_stops validation', async () => {
+  await supertest(app).get('/search_stops?name=a').expect(400);
+  await supertest(app).get('/search_stops?name=market&limit=0').expect(400);
+});
+
+test('GET /nearby_stops/33185300', async () => {
+  await supertest(app).get('/nearby_stops/33185300?radius_meters=500&limit=5')
+    .expect(200)
+    .then((res) => {
+      expect(res.body.length).toEqual(5);
+      expect(res.body[0]).toStrictEqual({
+        stop_id: expect.any(String),
+        stop_name: expect.any(String),
+        distance_meters: expect.any(Number),
+        routes: expect.any(String),
+        route_type: expect.any(Number),
+      });
+      const distances = res.body.map(s => s.distance_meters);
+      distances.forEach(d => expect(d).toBeLessThanOrEqual(500));
+      expect([...distances].sort((a, b) => a - b)).toStrictEqual(distances);
+    });
+});
+
+test('GET /nearby_stops validation and unknown parcel', async () => {
+  await supertest(app).get('/nearby_stops/33185300?radius_meters=5000').expect(400);
+  await supertest(app).get('/nearby_stops/000000000')
+    .expect(200)
+    .then((res) => {
+      expect(res.body).toStrictEqual([]);
+    });
+});

@@ -15,12 +15,12 @@ export default function NavBar() {
         <span>Philly HomeCheck</span>
       </NavLink>
       <nav aria-label='Primary navigation'>
-        <NavText href='/properties' text='Properties' />
+        <NavText href='/properties' text='Homes' />
         <NavText href='/safety' text='Safety' />
-        <NavText href='/violations' text='Violations' />
+        <NavText href='/violations' text='Code violations' />
         <NavText href='/transit' text='Transit' />
       </nav>
-      <NavLink className='header-link' to='/properties'>Search the city <span aria-hidden='true'>↗</span></NavLink>
+      <NavLink className='header-link' to='/properties'>Look up an address <span aria-hidden='true'>↗</span></NavLink>
     </header>
   );
 }

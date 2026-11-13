@@ -3,18 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { DataGrid } from '@mui/x-data-grid';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import AddressSearch from '../components/AddressSearch';
 import { formatNumber } from '../helpers/formatter';
 import config from '../config.json';
 
 const COLORS = ['#355f4a', '#e7745f', '#f2be63', '#7eb9af', '#17251f'];
+const EXAMPLE_HOME = { parcel_number: '33185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
 
-// Q4 (incident categories by year, starting from a date) and a shortcut to Q6 for one parcel
+// Q4 (crime types by year, starting from a date) and a shortcut to the property report (Q6) for an address
 export default function SafetyPage() {
   const navigate = useNavigate();
   const [startDate, setStartDate] = useState('2026-01-01');
   const [data, setData] = useState([]);
   const [pageSize, setPageSize] = useState(10);
-  const [parcel, setParcel] = useState('33185300');
+  const [home, setHome] = useState(EXAMPLE_HOME);
 
   const search = (date) => {
     fetch(`http://${config.server_host}:${config.server_port}/incident_categories?start_date=${encodeURIComponent(date)}`)
@@ -27,7 +29,7 @@ export default function SafetyPage() {
       .then(resJson => setData(resJson.map(row => ({ id: `${row.year}-${row.offense_category}`, ...row }))))
       .catch(err => {
         console.error(err);
-        alert('Unable to load incidents. Please check the date and try again.');
+        alert('Unable to load crime data. Please check the date and try again.');
       });
   };
 
@@ -48,8 +50,8 @@ export default function SafetyPage() {
 
   const columns = [
     { field: 'year', headerName: 'Year', width: 100 },
-    { field: 'offense_category', headerName: 'Offense category', flex: 1 },
-    { field: 'incident_count', headerName: 'Incidents', width: 150, renderCell: (params) => formatNumber(params.value) },
+    { field: 'offense_category', headerName: 'Type of crime', flex: 1 },
+    { field: 'incident_count', headerName: 'Reports', width: 150, renderCell: (params) => formatNumber(params.value) },
   ];
 
   return (
@@ -57,26 +59,45 @@ export default function SafetyPage() {
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Safety</p>
-          <h2>How incidents change over time.</h2>
+          <h2>What crime looks like in Philadelphia.</h2>
         </div>
-        <p>Reported incidents by year and offense category, plus a ranked view around any parcel.</p>
+        <p>Police-reported incidents by type across the city, and the most common crimes near any address. Crime data covers January 1 – October 16, 2026.</p>
       </div>
 
       <section className='query-panel'>
         <div className='query-panel-head'>
-          <div><p className='eyebrow'>Q4</p><h3>Incident categories by year</h3></div>
-          <span className='query-chip'>GET /incident_categories</span>
+          <div>
+            <p className='eyebrow'>Near a home</p>
+            <h3>Check crime around an address</h3>
+            <p className='query-description'>Pick an address to open its report, which ranks the types of crime reported within 1 km (you can change the distance).</p>
+          </div>
+        </div>
+        <form className='search-panel' onSubmit={(e) => { e.preventDefault(); if (home) navigate(`/properties/${encodeURIComponent(home.parcel_number)}`); }}>
+          <div className='fields mode-fields'>
+            <AddressSearch label='Address' value={home} onChange={setHome} />
+          </div>
+          <button className='button button-primary search-button' type='submit' disabled={!home}>See crime nearby <span aria-hidden='true'>→</span></button>
+        </form>
+      </section>
+
+      <section className='query-panel'>
+        <div className='query-panel-head'>
+          <div>
+            <p className='eyebrow'>Citywide</p>
+            <h3>Reported crimes by type and year</h3>
+            <p className='query-description'>Counts every incident reported on or after the date you choose.</p>
+          </div>
         </div>
         <form className='search-panel' onSubmit={(e) => { e.preventDefault(); search(startDate); }}>
           <div className='fields mode-fields'>
-            <label>Incidents on or after<input type='date' value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
+            <label>Reported on or after<input type='date' value={startDate} min='2026-01-01' max='2026-10-16' onChange={e => setStartDate(e.target.value)} /></label>
           </div>
-          <button className='button button-primary search-button' type='submit'>Run query <span aria-hidden='true'>→</span></button>
+          <button className='button button-primary search-button' type='submit'>Update <span aria-hidden='true'>→</span></button>
         </form>
         <div className='result-area'>
           {chartData.length > 0 && (
             <div className='chart'>
-              <p className='chart-title'>Top {chartData.length} categories</p>
+              <p className='chart-title'>Top {chartData.length} types of crime</p>
               <ResponsiveContainer width='100%' height={chartData.length * 44 + 60}>
                 <BarChart data={chartData} layout='vertical' margin={{ left: 60 }}>
                   <CartesianGrid strokeDasharray='3 3' />
@@ -98,23 +119,6 @@ export default function SafetyPage() {
             autoHeight
           />
         </div>
-      </section>
-
-      <section className='query-panel'>
-        <div className='query-panel-head'>
-          <div>
-            <p className='eyebrow'>Q6</p>
-            <h3>Incidents near a property</h3>
-            <p className='query-description'>Opens the property report, which ranks offense categories within 1 km (adjustable).</p>
-          </div>
-          <span className='query-chip'>GET /nearby_incidents/:parcel_number</span>
-        </div>
-        <form className='search-panel' onSubmit={(e) => { e.preventDefault(); navigate(`/properties/${encodeURIComponent(parcel.trim())}`); }}>
-          <div className='fields mode-fields'>
-            <label>Parcel number<input value={parcel} onChange={e => setParcel(e.target.value)} /></label>
-          </div>
-          <button className='button button-primary search-button' type='submit'>Open report <span aria-hidden='true'>→</span></button>
-        </form>
       </section>
     </main>
   );

@@ -3,6 +3,7 @@ import { CssBaseline, ThemeProvider } from '@mui/material'
 import { createTheme } from "@mui/material/styles";
 
 import NavBar from './components/NavBar';
+import DataCoverage from './components/DataCoverage';
 import HomePage from './pages/HomePage';
 import PropertiesPage from './pages/PropertiesPage';
 import PropertyInfoPage from './pages/PropertyInfoPage';
@@ -29,7 +30,8 @@ export const theme = createTheme({
 // App is the root component of our application and as children contain all our pages
 // We use React Router's BrowserRouter and Routes components to define the pages for
 // our application, with each Route component representing a page and the common
-// NavBar component allowing us to navigate between pages (with hyperlinks)
+// NavBar component allowing us to navigate between pages (with hyperlinks).
+// DataCoverage is a common footer telling users how current each dataset is
 export default function App() {
   return (
     <ThemeProvider theme={theme}>
@@ -44,6 +46,7 @@ export default function App() {
           <Route path="/violations" element={<ViolationsPage />} />
           <Route path="/transit" element={<TransitPage />} />
         </Routes>
+        <DataCoverage />
       </BrowserRouter>
     </ThemeProvider>
   );

@@ -1,26 +1,39 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import AddressSearch from '../components/AddressSearch';
 import { formatCurrency, formatOpaAccount } from '../helpers/formatter';
 import config from '../config.json';
 
-// Report for one parcel (like AlbumInfoPage in HW4): Q1 (basic info), Q3 (violations by category),
-// Q5 (resolution time vs. city average) and Q6 (incidents nearby)
+// Plain-English labels for the Q5 comparison (a longer average resolution time is worse)
+const COMPARISON_LABELS = {
+  'Above Average': 'Slower than city',
+  'Below Average': 'Faster than city',
+  'Equal to Average': 'Same as city',
+};
+
+// Report for one home (like AlbumInfoPage in HW4). The URL carries the parcel number, but users get
+// here by picking an address. Q1 (basic info), Q3 (violations by category), Q5 (resolution time vs.
+// city average), Q6 (crime nearby) and the auxiliary /nearby_stops route (SEPTA stops nearby)
 export default function PropertyInfoPage() {
   const { parcel_number } = useParams();
+  const navigate = useNavigate();
+  // violations.opa_account_num always has 9 digits; some parcel numbers lost their leading zero
   const opa = formatOpaAccount(parcel_number);
 
-  const [propertyData, setPropertyData] = useState({});
+  const [propertyData, setPropertyData] = useState(null);
   const [violationData, setViolationData] = useState([]);
   const [resolutionData, setResolutionData] = useState([]);
   const [incidentData, setIncidentData] = useState([]);
+  const [stopData, setStopData] = useState([]);
   const [radius, setRadius] = useState('1000');
   const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
+    setPropertyData(null);
     fetch(`http://${config.server_host}:${config.server_port}/property/${encodeURIComponent(parcel_number)}`)
       .then(res => res.json())
       .then(resJson => setPropertyData(resJson));
@@ -32,6 +45,10 @@ export default function PropertyInfoPage() {
     fetch(`http://${config.server_host}:${config.server_port}/resolution_time/${encodeURIComponent(opa)}`)
       .then(res => res.json())
       .then(resJson => setResolutionData(resJson));
+
+    fetch(`http://${config.server_host}:${config.server_port}/nearby_stops/${encodeURIComponent(parcel_number)}?radius_meters=500&limit=12`)
+      .then(res => res.json())
+      .then(resJson => setStopData(resJson));
   }, [parcel_number]);
 
   useEffect(() => {
@@ -40,49 +57,69 @@ export default function PropertyInfoPage() {
       .then(resJson => setIncidentData(resJson.map(row => ({ id: row.offense_category, ...row }))));
   }, [parcel_number, radius]);
 
-  const found = Object.keys(propertyData).length > 0;
+  const found = propertyData && Object.keys(propertyData).length > 0;
+  const totalViolations = violationData.reduce((sum, row) => sum + row.violation_count, 0);
+  const totalIncidents = incidentData.reduce((sum, row) => sum + row.incident_count, 0);
+  const distanceLabel = radius === '500' ? '500 m' : radius === '2000' ? '2 km' : '1 km';
 
   const incidentColumns = [
     { field: 'frequency_rank', headerName: 'Rank', width: 90 },
-    { field: 'offense_category', headerName: 'Offense category', flex: 1 },
-    { field: 'incident_count', headerName: 'Incidents', width: 130 },
-    { field: 'avg_distance_meters', headerName: 'Avg distance (m)', width: 170 },
+    { field: 'offense_category', headerName: 'Type of crime', flex: 1 },
+    { field: 'incident_count', headerName: 'Reports', width: 130 },
+    { field: 'avg_distance_meters', headerName: 'Avg. distance (m)', width: 170 },
   ];
 
   return (
     <main className='page'>
       <div className='section-heading'>
         <div>
-          <p className='eyebrow'>Property report · Parcel {parcel_number}</p>
-          <h2>{found ? propertyData.address_normalized : 'Property not found'}</h2>
+          <p className='eyebrow'>Property report</p>
+          <h2>{propertyData === null ? 'Loading…' : found ? propertyData.address_normalized : 'Property not found'}</h2>
+          {found && <p className='secondary-id'>Philadelphia, PA {propertyData.zip_code} · OPA parcel #{opa}</p>}
         </div>
-        <p>Violation account {opa}. Violations, resolution times and nearby incidents for this parcel.</p>
+        <div style={{ minWidth: 320 }} className='fields'>
+          <AddressSearch key={parcel_number} label='Check another address' value={null}
+            onChange={(option) => { if (option) navigate(`/properties/${encodeURIComponent(option.parcel_number)}`); }} />
+        </div>
       </div>
 
       <section className='query-panel'>
         <div className='query-panel-head'>
-          <div><p className='eyebrow'>Q1</p><h3>Basic information</h3></div>
-          <span className='query-chip'>GET /property/:parcel_number</span>
+          <div><p className='eyebrow'>The basics</p><h3>About this property</h3></div>
         </div>
         <div className='result-area'>
           {found
             ? <div className='result-grid'>
                 <article className='property-result'>
                   <div className='result-accent amber'></div>
-                  <p className='result-type'>PROPERTY · {propertyData.zip_code ?? '—'}</p>
-                  <h3>{propertyData.address_normalized}</h3>
-                  <p className='result-meta'>Built {propertyData.year_built ?? '—'}</p>
-                  <div className='result-bottom'><strong>{formatCurrency(propertyData.market_value)}</strong><span>Parcel {propertyData.parcel_number}</span></div>
+                  <p className='result-type'>ASSESSED MARKET VALUE</p>
+                  <h3>{formatCurrency(propertyData.market_value)}</h3>
+                  <p className='result-meta'>City assessment, not a listing price or rent</p>
+                </article>
+                <article className='property-result'>
+                  <div className='result-accent teal'></div>
+                  <p className='result-type'>YEAR BUILT</p>
+                  <h3>{propertyData.year_built || '—'}</h3>
+                  <p className='result-meta'>ZIP code {propertyData.zip_code ?? '—'}</p>
+                </article>
+                <article className='property-result'>
+                  <div className='result-accent coral'></div>
+                  <p className='result-type'>CODE VIOLATIONS SINCE 2019</p>
+                  <h3>{totalViolations}</h3>
+                  <p className='result-meta'>{totalIncidents} crimes reported within {distanceLabel} in 2026</p>
                 </article>
               </div>
-            : <p className='demo-note'>No property with parcel number {parcel_number}.</p>}
+            : <p className='demo-note'>{propertyData === null ? 'Loading…' : 'We could not find this property. Try searching the address again.'}</p>}
         </div>
       </section>
 
       <section className='query-panel'>
         <div className='query-panel-head'>
-          <div><p className='eyebrow'>Q3</p><h3>Violations by category</h3></div>
-          <span className='query-chip'>GET /property_violations/:opa_account_num</span>
+          <div>
+            <p className='eyebrow'>Code violations</p>
+            <h3>What problems has the city recorded here?</h3>
+            <p className='query-description'>Licenses &amp; Inspections violations at this address since January 2019, by type.</p>
+          </div>
         </div>
         <div className='result-area'>
           {violationData.length
@@ -99,18 +136,17 @@ export default function PropertyInfoPage() {
                 </ResponsiveContainer>
               </div>
             )
-            : <p className='demo-note'>No recorded violations for this property.</p>}
+            : <p className='demo-note'>No code violations recorded for this property since 2019.</p>}
         </div>
       </section>
 
       <section className='query-panel'>
         <div className='query-panel-head'>
           <div>
-            <p className='eyebrow'>Q5</p>
-            <h3>Resolution time vs. city average</h3>
-            <p className='query-description'>Average days from violation to resolution, per category, compared with the citywide average.</p>
+            <p className='eyebrow'>Code violations</p>
+            <h3>How fast do problems get fixed here?</h3>
+            <p className='query-description'>Average days from a violation to its resolution at this property, compared with the citywide average for the same type.</p>
           </div>
-          <span className='query-chip'>GET /resolution_time/:opa_account_num</span>
         </div>
         <div className='result-area'>
           {resolutionData.length
@@ -119,12 +155,12 @@ export default function PropertyInfoPage() {
                 <Table size='small'>
                   <TableHead>
                     <TableRow>
-                      <TableCell>Category</TableCell>
+                      <TableCell>Type</TableCell>
                       <TableCell>Resolved violations</TableCell>
-                      <TableCell>Property avg (days)</TableCell>
-                      <TableCell>City avg (days)</TableCell>
+                      <TableCell>Here (days)</TableCell>
+                      <TableCell>City average (days)</TableCell>
                       <TableCell>Difference (days)</TableCell>
-                      <TableCell>Comparison</TableCell>
+                      <TableCell>Compared with city</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -136,7 +172,7 @@ export default function PropertyInfoPage() {
                         <TableCell>{row.city_avg_resolution_days}</TableCell>
                         <TableCell>{row.difference_days}</TableCell>
                         <TableCell>
-                          <span className={`badge ${row.comparison === 'Above Average' ? 'badge-bad' : row.comparison === 'Below Average' ? 'badge-good' : ''}`}>{row.comparison}</span>
+                          <span className={`badge ${row.comparison === 'Above Average' ? 'badge-bad' : row.comparison === 'Below Average' ? 'badge-good' : ''}`}>{COMPARISON_LABELS[row.comparison] ?? row.comparison}</span>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -151,17 +187,16 @@ export default function PropertyInfoPage() {
       <section className='query-panel'>
         <div className='query-panel-head'>
           <div>
-            <p className='eyebrow'>Q6</p>
-            <h3>Incidents nearby</h3>
-            <p className='query-description'>Reported incidents within the radius, grouped and ranked by offense category.</p>
+            <p className='eyebrow'>Safety</p>
+            <h3>Crime reported nearby</h3>
+            <p className='query-description'>Police-reported incidents in 2026 (through Oct 16) around this address, most common types first.</p>
           </div>
-          <span className='query-chip'>GET /nearby_incidents/:parcel_number</span>
         </div>
         <div className='search-panel'>
           <div className='fields mode-fields'>
-            <label>Search radius
+            <label>Distance from this home
               <select value={radius} onChange={e => setRadius(e.target.value)}>
-                <option value='500'>500 meters</option><option value='1000'>1 kilometer</option><option value='2000'>2 kilometers</option>
+                <option value='500'>Within 500 m (about a 6-minute walk)</option><option value='1000'>Within 1 km (about a 12-minute walk)</option><option value='2000'>Within 2 km</option>
               </select>
             </label>
           </div>
@@ -175,6 +210,28 @@ export default function PropertyInfoPage() {
             onPageSizeChange={(newPageSize) => setPageSize(newPageSize)}
             autoHeight
           />
+        </div>
+      </section>
+
+      <section className='query-panel'>
+        <div className='query-panel-head'>
+          <div>
+            <p className='eyebrow'>Transit</p>
+            <h3>SEPTA stops near this home</h3>
+            <p className='query-description'>Stops within 500 m, nearest first. Pick a stop to see every route that serves it.</p>
+          </div>
+        </div>
+        <div className='result-area'>
+          {stopData.length
+            ? <div className='stop-list'>
+                {stopData.map(s => (
+                  <Link key={s.stop_id} className='stop-item' to={`/transit?stop_id=${encodeURIComponent(s.stop_id)}`}>
+                    <strong>{s.stop_name}</strong>
+                    <span>{s.distance_meters} m away · {s.routes ? `Routes ${s.routes}` : 'No routes listed'}</span>
+                  </Link>
+                ))}
+              </div>
+            : <p className='demo-note'>No SEPTA stops within 500 m of this property.</p>}
         </div>
       </section>
     </main>

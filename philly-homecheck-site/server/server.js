@@ -22,6 +22,11 @@ app.get('/stop_routes/:stop_id', routes.stop_routes);                       // Q
 app.get('/high_violation_routes', routes.high_violation_routes);            // Q9
 app.get('/open_violations', routes.open_violations);                        // Q10
 
+// Auxiliary routes: let users search by address / stop name instead of parcel number / stop ID
+app.get('/search_properties', routes.search_properties);                    // A1 address autocomplete
+app.get('/search_stops', routes.search_stops);                              // A2 SEPTA stop autocomplete
+app.get('/nearby_stops/:parcel_number', routes.nearby_stops);               // A3 stops near a property
+
 // The same data as /properties (Q2) served through the Drizzle ORM, implemented in orm_routes.js
 app.get('/orm/properties', ormRoutes.orm_properties);
 

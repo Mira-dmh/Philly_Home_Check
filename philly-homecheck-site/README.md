@@ -8,7 +8,7 @@ server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
   package.json / package-lock.json
-  routes.js             route handlers: the 10 SQL queries, all values passed as $1..$n placeholders
+  routes.js             route handlers: the 10 SQL queries + 3 auxiliary search routes, all values passed as $1..$n placeholders
   server.js             maps every GET route to its handler
   schema.js             Drizzle description of the tables (no geography columns)
   orm_routes.js         Route 11: /orm/properties, Q2 written with Drizzle
@@ -19,7 +19,8 @@ client/
   public/favicon.ico
   src/
     App.jsx, index.jsx, config.json (API host/port), styles.css (Philly HomeCheck design)
-    components/  LazyTable.jsx, NavBar.jsx, PropertyCard.jsx
+    components/  LazyTable.jsx, NavBar.jsx, PropertyCard.jsx,
+                 AddressSearch.jsx (address autocomplete), StopSearch.jsx (SEPTA stop autocomplete), DataCoverage.jsx (footer)
     pages/       HomePage.jsx, PropertiesPage.jsx, PropertyInfoPage.jsx, SafetyPage.jsx, ViolationsPage.jsx, TransitPage.jsx
     helpers/     formatter.js
 ```
@@ -116,6 +117,15 @@ npm test        # stop the running server first; tests hit the live database
 | `GET /high_violation_routes` | Q9 | optional `page`, `page_size` | TransitPage |
 | `GET /open_violations` | Q10 | `address` (required) | ViolationsPage |
 | `GET /orm/properties` | Q2 via Drizzle | same as `/properties` | — |
+| `GET /search_properties` | auxiliary A1 | `address` (≥ 2 chars, contains match), optional `limit` (1–25, default 10) | AddressSearch (all pages) |
+| `GET /search_stops` | auxiliary A2 | `name` (≥ 2 chars, contains match), optional `limit` (1–25, default 10) | StopSearch (HomePage, TransitPage) |
+| `GET /nearby_stops/:parcel_number` | auxiliary A3 | route param, optional `radius_meters` (default 500, max 2000), `limit` | PropertyInfoPage, TransitPage |
+
+Users never type a parcel number or a SEPTA stop ID: they pick an address or stop name from an
+autocomplete list (`/search_properties`, `/search_stops`), and the client passes the `parcel_number` /
+`stop_id` of the chosen option to the Q1–Q10 routes. `/search_properties` groups condo units that share
+an address (`parcel_count`) and takes 0.35–0.9 s (no index on `address_normalized`; the database was not
+modified); `/search_stops` takes ~0.03–0.07 s and only returns stops served by at least one route.
 
 Q7 and Q9 take no parameters and need ~20 s on RDS, so the server caches their full result for
 10 minutes and paginates from the cache.
@@ -127,3 +137,16 @@ Q7 and Q9 take no parameters and need ~20 s on RDS, so the server caches their f
 (Q7, Q9, Q10) miss those parcels. The client pads parcel numbers to 9 digits before calling
 `/property_violations` and `/resolution_time`. Permanent fix (no collisions found):
 `UPDATE properties SET parcel_number = LPAD(parcel_number, 9, '0') WHERE LENGTH(parcel_number) = 8;`
+
+## Data coverage
+
+Measured in the database (Nov 13, 2026). Times are America/New_York.
+
+| Table | Rows | Coverage | Source |
+|-------|------|----------|--------|
+| `properties` | 583,717 | OPA snapshot (no date column); `year_built` up to 2026 | OpenDataPhilly – Properties and Assessment History |
+| `violations` | 730,887 | `violationdate` Jan 1, 2019 – Oct 17, 2026; resolutions Apr 30, 2019 – Oct 17, 2026; 90,357 still OPEN | OpenDataPhilly – L&I Code Violations, 2019 to present |
+| `incidents` | 120,733 | Jan 1 – Oct 16, 2026 (71 rows dated Dec 31, 2025: late-evening incidents whose UTC dispatch time is Jan 1) | OpenDataPhilly – Crime Incidents 2026 |
+| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,238 / 178 / 19,198 | GTFS has no service dates in these tables | SEPTA GTFS (`gtfs_public.zip`) |
+
+The footer of every page (`client/src/components/DataCoverage.jsx`) shows the same summary; update it if the data is reloaded.
