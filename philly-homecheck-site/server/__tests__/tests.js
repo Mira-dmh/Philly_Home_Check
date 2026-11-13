@@ -19,7 +19,7 @@ test('GET /property/33185300', async () => {
   await supertest(app).get('/property/33185300')
     .expect(200)
     .then((res) => {
-      expect(res.body).toStrictEqual(results.property);
+      expect(res.body).toMatchObject(results.property);
     });
 });
 
@@ -39,7 +39,7 @@ test('GET /properties', async () => {
       const values = res.body.map(r => r.market_value);
       values.forEach(v => { expect(v).toBeGreaterThanOrEqual(150000); expect(v).toBeLessThanOrEqual(700000); });
       expect([...values].sort((a, b) => b - a)).toStrictEqual(values);
-      expect(res.body[0]).toStrictEqual({
+      expect(res.body[0]).toMatchObject({
         parcel_number: expect.any(String),
         address_normalized: expect.any(String),
         market_value: expect.any(Number),
@@ -67,7 +67,7 @@ test('GET /orm/properties page 2 matches /properties page 2', async () => {
     .expect(200)
     .then((res) => {
       expect(res.body.map(r => r.market_value)).toStrictEqual(sqlRes.body.map(r => r.market_value));
-      expect(Object.keys(res.body[0])).toStrictEqual(Object.keys(sqlRes.body[0]));
+      res.body.forEach((row, index) => expect(sqlRes.body[index]).toMatchObject(row));
     });
 });
 

@@ -79,12 +79,36 @@ const pageRows = (rows, query) => {
  * ROUTES *
  **********/
 
+// Inspect the connected table rather than relying on CSV or legacy ORM column names.
+let propertyProjection;
+const getPropertyProjection = async () => {
+  if (!propertyProjection) {
+    propertyProjection = connection.query(`
+      SELECT a.attname AS name, t.typname AS type
+      FROM pg_attribute a
+      JOIN pg_type t ON t.oid = a.atttypid
+      WHERE a.attrelid = 'properties'::regclass
+        AND a.attnum > 0 AND NOT a.attisdropped
+      ORDER BY a.attnum
+    `).then(({ rows }) => rows.map(({ name, type }) => {
+      const identifier = '"' + name.replace(/"/g, '""') + '"';
+      return type === 'geography' || type === 'geometry'
+        ? `ST_AsGeoJSON(${identifier}::geometry)::json AS ${identifier}`
+        : identifier;
+    }).join(', ')).catch(err => {
+      propertyProjection = undefined;
+      throw err;
+    });
+  }
+  return propertyProjection;
+};
+
 // Route 1 (Q1): GET /property/:parcel_number
 // Basic information about one property by its OPA parcel number
 const property = async function(req, res) {
   try {
     const data = await connection.query(`
-      SELECT parcel_number, address_normalized, zip_code, market_value, year_built
+      SELECT ${await getPropertyProjection()}
       FROM properties
       WHERE parcel_number = $1
     `, [req.params.parcel_number]);
@@ -105,14 +129,14 @@ const properties = async function(req, res) {
     return res.status(400).json({ error: 'min_value and max_value must be numbers' });
   }
 
-  const { sql, params } = paginate(`
-      SELECT parcel_number, address_normalized, market_value, number_of_bedrooms, number_of_bathrooms
+  try {
+    const { sql, params } = paginate(`
+      SELECT ${await getPropertyProjection()}
       FROM properties
       WHERE zip_code = $1
         AND market_value BETWEEN $2 AND $3
       ORDER BY market_value DESC NULLS LAST`, [zipCode, minValue, maxValue], req.query);
 
-  try {
     const data = await connection.query(sql, params);
     res.json(data.rows);
   } catch (err) {

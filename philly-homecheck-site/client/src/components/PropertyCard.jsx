@@ -23,17 +23,49 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
       .then(resJson => setViolationData(resJson));
   }, [parcelNumber]);
 
+  const display = value => {
+    if (value == null || value === '') return 'N/A';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (typeof value === 'object') {
+      if (value.type === 'Point') return `Longitude: ${value.coordinates[0]}, Latitude: ${value.coordinates[1]}`;
+      return JSON.stringify(value);
+    }
+    return String(value);
+  };
+  const sections = [
+    ['Property Identification', ['parcel_number', 'location', 'address_normalized', 'zip_code', 'census_tract', 'owner_1', 'owner_2']],
+    ['Building Information', ['category_code_description', 'category_code', 'building_code', 'building_code_description', 'zoning', 'year_built', 'building_age', 'total_livable_area', 'total_area', 'number_of_bedrooms', 'number_of_bathrooms', 'is_residential']],
+    ['Property Valuation', ['market_value']],
+    ['Geographic Information', ['longitude', 'latitude', 'geom', 'gis_point', 'geog']],
+  ];
+  const labels = { category_code_description: 'Property type', market_value: 'Assessed market value', total_livable_area: 'Total livable area (sq ft)', total_area: 'Total area (sq ft)', geom: 'Spatial location', gis_point: 'Spatial location', geog: 'Spatial location' };
+  const known = new Set(sections.flatMap(([, fields]) => fields));
+  const additional = Object.keys(propertyData).filter(field => !known.has(field));
+  if (additional.length) sections.push(['Additional Attributes', additional]);
+
   return (
     <Modal
       open={true}
       onClose={handleClose}
+      aria-labelledby='property-detail-title'
       style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}
     >
       <Box className='modal-card'>
-        <p className='eyebrow'>Philadelphia, PA {propertyData.zip_code ?? ''}</p>
-        <h2>{propertyData.address_normalized ?? 'Loading…'}</h2>
-        <p>Assessed market value: <strong>{formatCurrency(propertyData.market_value)}</strong></p>
-        <p>Year built: {propertyData.year_built ?? '—'}</p>
+        <p className='eyebrow'>Parcel {parcelNumber} · ZIP {display(propertyData.zip_code)}</p>
+        <h2 id='property-detail-title'>{display(propertyData.address_normalized)}</h2>
+        {sections.map(([title, fields]) => (
+          <section className='property-detail-section' key={title}>
+            <h3>{title}</h3>
+            <dl className='property-detail-fields'>
+              {fields.filter(field => field in propertyData).map(field => (
+                <div key={field}>
+                  <dt>{labels[field] ?? field.replaceAll('_', ' ')}</dt>
+                  <dd>{field === 'market_value' && propertyData[field] != null ? formatCurrency(propertyData[field]) : display(propertyData[field])}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
         <p className='chart-title'>Code violations since 2019, by type</p>
         {violationData.length
           ? (

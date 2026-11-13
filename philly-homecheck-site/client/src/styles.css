@@ -70,3 +70,10 @@ a.insight-card:hover { transform: translateY(-3px); }
 .coverage-grid small { font-size: .7rem; color: #9fb0a5; }
 .coverage-note { margin: 22px 0 0; font-size: .72rem; color: #9fb0a5; }
 @media (max-width:800px) { .coverage-grid { grid-template-columns: 1fr 1fr; } .hero-search { flex-direction: column; align-items: stretch; } }
+/* Keep wide property results within the existing query panel. */
+.data-table { max-width: 100%; overflow-x: auto; }
+.data-table th { white-space: nowrap; }
+.property-detail-section { margin-top: 22px; }
+.property-detail-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.property-detail-fields dt { text-transform: capitalize; font-weight: 600; }
+.property-detail-fields dd { margin: 4px 0 0; overflow-wrap: anywhere; }

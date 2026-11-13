@@ -32,11 +32,17 @@ export default function PropertiesPage() {
 
   const columns = [
     { field: 'address_normalized', headerName: 'Address', renderCell: (row) => (
-      <Link component='button' onClick={() => setSelectedParcel(row.parcel_number)}>{row.address_normalized}</Link>
+      <Link component='button' onClick={() => setSelectedParcel(row.parcel_number)}>{row.address_normalized || 'N/A'}</Link>
     ) },
-    { field: 'market_value', headerName: 'Assessed value', renderCell: (row) => formatCurrency(row.market_value) },
+    { field: 'parcel_number', headerName: 'Parcel number' },
+    { field: 'zip_code', headerName: 'ZIP code' },
+    { field: 'category_code_description', headerName: 'Property type' },
+    { field: 'market_value', headerName: 'Market value', renderCell: (row) => row.market_value == null ? 'N/A' : formatCurrency(row.market_value) },
     { field: 'number_of_bedrooms', headerName: 'Bedrooms' },
     { field: 'number_of_bathrooms', headerName: 'Bathrooms' },
+    { field: 'year_built', headerName: 'Year built' },
+    { field: 'total_livable_area', headerName: 'Total area (sq ft)', renderCell: row => row.total_livable_area ?? row.total_area ?? 'N/A' },
+    { field: 'census_tract', headerName: 'Census tract' },
   ];
 
   return (
@@ -83,7 +89,7 @@ export default function PropertiesPage() {
           <button className='button button-primary search-button' type='submit'>Search <span aria-hidden='true'>→</span></button>
         </form>
         <div className='result-area'>
-          <LazyTable route={route} columns={columns} defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
+          <LazyTable route={route} columns={columns.map(col => ({ ...col, renderCell: col.renderCell ?? (row => row[col.field] === '' ? 'N/A' : row[col.field] ?? 'N/A') }))} defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
         </div>
       </section>
     </main>
