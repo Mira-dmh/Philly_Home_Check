@@ -54,3 +54,7 @@ psql "$DATABASE_URL" -f SQL/03_indexes.sql
 
 The complete Milestone 3 query set, descriptions, access guidance, and the
 reproducible runbook are in [`docs/milestone3_queries.md`](docs/milestone3_queries.md).
+
+## Website
+
+The web app (Express API + React client) lives in `philly-homecheck-site/`. See [philly-homecheck-site/README.md](philly-homecheck-site/README.md) for setup: you need Node.js 20.19+, a local `server/config.json` with the database password (not committed), and your IP allowed in the RDS security group.

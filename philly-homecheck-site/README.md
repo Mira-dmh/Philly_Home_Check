@@ -24,9 +24,19 @@ client/
     helpers/     formatter.js
 ```
 
-## Setup
+## Setup (after cloning / pulling)
 
-Create `server/config.json` (ask a teammate for the password; never commit this file):
+Everything except the database password is already in the repo. A teammate who pulls the project needs to:
+
+### 1. Install Node.js
+
+Node.js **20.19+ or 22.12+** (Vite 8 requires it; developed on Node 26). Check with `node -v`.
+`npm` comes with Node.
+
+### 2. Create `server/config.json`
+
+This file holds the RDS credentials and is gitignored, so it is **not** in the repo. Create it yourself
+(get the password from a teammate privately; never commit it or paste it in a public place):
 
 ```json
 {
@@ -40,11 +50,56 @@ Create `server/config.json` (ask a teammate for the password; never commit this 
 }
 ```
 
+`client/src/config.json` (where the React app looks for the API) is committed and already points to
+`localhost:8080`. Only change it if you change `server_port` above.
+
+### 3. Make sure your network can reach the database
+
+The RDS instance only accepts connections allowed by its AWS security group. If the server logs a
+connection timeout (`ETIMEDOUT`) or `npm test` hangs, ask the AWS account owner to add your public IP
+(inbound rule: PostgreSQL, TCP 5432, `<your IP>/32`) to the security group. Some campus/public Wi-Fi
+networks block port 5432; try another network if it still times out.
+
+You can test the connection directly (optional, needs `psql`):
+
 ```bash
-cd server && npm install && npm start     # API on http://localhost:8080
-cd client && npm install && npm start     # app on http://localhost:3000
-cd server && npm test                     # stop the server first
+psql "host=philly-homecheck.c67m00dabcia.us-east-1.rds.amazonaws.com port=5432 dbname=philly_homecheck user=philly_admin sslmode=require"
 ```
+
+### 4. Install dependencies and run (two terminals)
+
+```bash
+# terminal 1: API on http://localhost:8080
+cd philly-homecheck-site/server
+npm install
+npm start
+
+# terminal 2: web app on http://localhost:3000 (opens the browser automatically)
+cd philly-homecheck-site/client
+npm install
+npm start
+```
+
+Run `npm install` again whenever `package.json` changes after a pull. `node_modules/` is gitignored.
+
+### 5. Run the tests (optional)
+
+```bash
+cd philly-homecheck-site/server
+npm test        # stop the running server first; tests hit the live database
+```
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `Cannot find module './config.json'` | Step 2: create `server/config.json`. |
+| `password authentication failed` | Wrong `rds_password` in `server/config.json`. |
+| `ETIMEDOUT` / requests never finish | Step 3: your IP is not allowed in the RDS security group, or the network blocks 5432. |
+| Web page loads but tables are empty | The API is not running, or `client/src/config.json` port doesn't match `server_port`. |
+| `EADDRINUSE` on 8080 or 3000 | Something is already using the port: `lsof -ti:8080,3000 \| xargs kill`. |
+| Vite errors about the Node version | Upgrade Node (step 1). |
+| Q7 / Q9 pages take ~20 s the first time | Normal; results are cached for 10 minutes after the first load. |
 
 ## API routes
 
