@@ -19,6 +19,7 @@ export default function NavBar() {
         <NavText href='/safety' text='Safety' />
         <NavText href='/violations' text='Code violations' />
         <NavText href='/transit' text='Transit' />
+        <NavText href='/compare' text='Compare' />
       </nav>
       <NavLink className='header-link' to='/properties'>Look up an address <span aria-hidden='true'>↗</span></NavLink>
     </header>

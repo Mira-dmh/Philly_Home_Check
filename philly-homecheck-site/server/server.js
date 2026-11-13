@@ -21,6 +21,7 @@ app.get('/high_violation_properties', routes.high_violation_properties);    // Q
 app.get('/stop_routes/:stop_id', routes.stop_routes);                       // Q8
 app.get('/high_violation_routes', routes.high_violation_routes);            // Q9
 app.get('/open_violations', routes.open_violations);                        // Q10
+app.get('/compare_properties', routes.compare_properties);                  // Q11 compare two homes
 
 // Auxiliary routes: let users search by address / stop name instead of parcel number / stop ID
 app.get('/search_properties', routes.search_properties);                    // A1 address autocomplete

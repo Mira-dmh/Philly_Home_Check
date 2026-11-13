@@ -8,11 +8,13 @@ server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
   package.json / package-lock.json
-  routes.js             route handlers: the 10 SQL queries + 3 auxiliary search routes, all values passed as $1..$n placeholders
+  routes.js             route handlers: the 11 SQL queries (Q1–Q11) + 3 auxiliary search routes, all values passed as $1..$n placeholders
+  queries/q11_compare_properties.sql  commented copy of Q11 (compare two homes); a test checks it matches routes.js
   server.js             maps every GET route to its handler
   schema.js             Drizzle description of the tables (no geography columns)
   orm_routes.js         Route 11: /orm/properties, Q2 written with Drizzle
   __tests__/tests.js    Jest + supertest tests (live database)
+  __tests__/compare-sql.test.js  offline test: Q11 in routes.js == queries/q11_compare_properties.sql, parameterized
   __tests__/results.json expected results used by the tests
 client/
   .gitignore, index.html, vite.config.js, package.json / package-lock.json
@@ -21,7 +23,8 @@ client/
     App.jsx, index.jsx, config.json (API host/port), styles.css (Philly HomeCheck design)
     components/  LazyTable.jsx, NavBar.jsx, PropertyCard.jsx,
                  AddressSearch.jsx (address autocomplete), StopSearch.jsx (SEPTA stop autocomplete), DataCoverage.jsx (footer)
-    pages/       HomePage.jsx, PropertiesPage.jsx, PropertyInfoPage.jsx, SafetyPage.jsx, ViolationsPage.jsx, TransitPage.jsx
+    pages/       HomePage.jsx, PropertiesPage.jsx, PropertyInfoPage.jsx, SafetyPage.jsx, ViolationsPage.jsx, TransitPage.jsx,
+                 ComparePage.jsx (compare two homes, /compare)
     helpers/     formatter.js
 ```
 
@@ -116,6 +119,7 @@ npm test        # stop the running server first; tests hit the live database
 | `GET /stop_routes/:stop_id` | Q8 | route param | TransitPage, HomePage |
 | `GET /high_violation_routes` | Q9 | optional `page`, `page_size` | TransitPage |
 | `GET /open_violations` | Q10 | `address` (required) | ViolationsPage |
+| `GET /compare_properties` | Q11 | `parcel_a`, `parcel_b` (both required, must differ) | ComparePage (`/compare?a=&b=`), PropertyInfoPage “Compare with another home” |
 | `GET /orm/properties` | Q2 via Drizzle | same as `/properties` | — |
 | `GET /search_properties` | auxiliary A1 | `address` (≥ 2 chars, contains match), optional `limit` (1–25, default 10) | AddressSearch (all pages) |
 | `GET /search_stops` | auxiliary A2 | `name` (≥ 2 chars, contains match), optional `limit` (1–25, default 10) | StopSearch (HomePage, TransitPage) |
@@ -129,6 +133,25 @@ modified); `/search_stops` takes ~0.03–0.07 s and only returns stops served by
 
 Q7 and Q9 take no parameters and need ~20 s on RDS, so the server caches their full result for
 10 minutes and paginates from the cache.
+
+### Q11: compare two homes (`GET /compare_properties?parcel_a=886760975&parcel_b=33185300`)
+
+Full SQL with comments: `server/queries/q11_compare_properties.sql`. CTEs: `selected` (the two
+parcels, primary-key lookup, `LPAD(parcel_number, 9, '0')` for the violation join), `city_resolution`
+(citywide average days to resolve, same rule as Q5), `violation_stats` (total / open / average
+resolution days), `nearby_incident_categories` + `incident_stats` (incidents within 1 km via
+`ST_DWithin`, most common category), `stop_stats` (stops within 500 m) and a `LATERAL` KNN lookup of
+the nearest stop served by a route; the final self-join of `combined` adds the comparison fields.
+
+Returns 2 rows (side `A` = `parcel_a`, `B` = `parcel_b`), each with: `side, parcel_number,
+address_normalized, zip_code, market_value, year_built, number_of_bedrooms, number_of_bathrooms,
+total_violations, open_violations, avg_resolution_days, city_avg_resolution_days,
+latest_violation_date, incidents_within_1km, top_offense_category, top_offense_count,
+stops_within_500m, nearest_stop_name, nearest_stop_meters, resolution_vs_city_days,
+value_difference` (this home minus the other) and `violations_vs_other, open_violations_vs_other,
+incidents_vs_other, stops_vs_other` (`Fewer` / `More` / `Same`). 400 if a parcel is missing or both are
+the same property (`33185300` = `033185300`), 404 if either is not found. Takes ~1–2 s (the 1 km
+incident search scans `incidents`, which has no spatial index).
 
 ## Known data issue
 

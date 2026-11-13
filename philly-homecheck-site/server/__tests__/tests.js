@@ -257,3 +257,50 @@ test('GET /nearby_stops validation and unknown parcel', async () => {
       expect(res.body).toStrictEqual([]);
     });
 });
+
+/*****************************************************************
+ * Q11: compare two properties (886760975 = 5400 LINDBERGH BLVD, *
+ * 33185300 = 912 S 58TH ST, an 8-digit parcel)                  *
+ *****************************************************************/
+
+test('GET /compare_properties returns both homes side by side', async () => {
+  await supertest(app).get('/compare_properties?parcel_a=886760975&parcel_b=33185300')
+    .expect(200)
+    .then((res) => {
+      expect(res.body.length).toEqual(2);
+      const [a, b] = res.body;
+      expect(a).toMatchObject({
+        side: 'A',
+        parcel_number: '886760975',
+        address_normalized: '5400 LINDBERGH BLVD',
+        zip_code: '19143',
+        market_value: expect.any(Number),
+        total_violations: expect.any(Number),
+        open_violations: expect.any(Number),
+        city_avg_resolution_days: expect.any(Number),
+        incidents_within_1km: expect.any(Number),
+        top_offense_category: expect.any(String),
+        stops_within_500m: expect.any(Number),
+        nearest_stop_name: expect.any(String),
+        nearest_stop_meters: expect.any(Number),
+      });
+      expect(b).toMatchObject({ side: 'B', parcel_number: '33185300', address_normalized: '912 S 58TH ST' });
+      // the leading-zero fix: 912 S 58TH ST has violations under OPA account 033185300
+      expect(b.total_violations).toBeGreaterThan(0);
+      expect(b.open_violations).toBeLessThanOrEqual(b.total_violations);
+      // comparison fields are mirror images of each other
+      expect(a.value_difference).toBeCloseTo(a.market_value - b.market_value);
+      expect(b.value_difference).toBeCloseTo(-a.value_difference);
+      const opposite = { Fewer: 'More', More: 'Fewer', Same: 'Same' };
+      ['violations_vs_other', 'open_violations_vs_other', 'incidents_vs_other', 'stops_vs_other']
+        .forEach(f => expect(b[f]).toEqual(opposite[a[f]]));
+      expect(a.city_avg_resolution_days).toEqual(b.city_avg_resolution_days);
+    });
+});
+
+test('GET /compare_properties validation and not found', async () => {
+  await supertest(app).get('/compare_properties?parcel_a=886760975').expect(400);
+  await supertest(app).get('/compare_properties?parcel_b=886760975').expect(400);
+  await supertest(app).get('/compare_properties?parcel_a=33185300&parcel_b=033185300').expect(400);
+  await supertest(app).get('/compare_properties?parcel_a=886760975&parcel_b=000000000').expect(404);
+});

@@ -76,6 +76,11 @@ export default function PropertyInfoPage() {
           <p className='eyebrow'>Property report</p>
           <h2>{propertyData === null ? 'Loading…' : found ? propertyData.address_normalized : 'Property not found'}</h2>
           {found && <p className='secondary-id'>Philadelphia, PA {propertyData.zip_code} · OPA parcel #{opa}</p>}
+          {found && (
+            <Link className='button button-secondary compare-link' to={`/compare?a=${encodeURIComponent(parcel_number)}`}>
+              Compare with another home <span aria-hidden='true'>⇄</span>
+            </Link>
+          )}
         </div>
         <div style={{ minWidth: 320 }} className='fields'>
           <AddressSearch key={parcel_number} label='Check another address' value={null}
