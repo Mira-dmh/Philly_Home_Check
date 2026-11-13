@@ -63,19 +63,14 @@ CREATE TABLE violations (
 -- 3. Cleaned police incident records
 CREATE TABLE incidents (
     incident_id TEXT PRIMARY KEY,
-    dc_dist VARCHAR(10),
-    psa VARCHAR(10),
-    dispatch_date_time TIMESTAMPTZ,
+    offense_category TEXT NOT NULL DEFAULT 'Unknown',
     incident_date DATE,
     incident_time TIME,
+    dispatch_date_time TIMESTAMPTZ,
     hour INTEGER,
-    location_block TEXT,
-    ucr_general VARCHAR(20),
-    offense_category TEXT,
     latitude NUMERIC(10, 7) NOT NULL,
     longitude NUMERIC(10, 7) NOT NULL,
-    geom_wkt TEXT NOT NULL,
-    geom GEOGRAPHY(POINT, 4326) NOT NULL,
+    geog GEOGRAPHY(POINT, 4326) NOT NULL,
 
     CONSTRAINT valid_incident_latitude
         CHECK (latitude BETWEEN -90 AND 90),
@@ -102,47 +97,32 @@ CREATE TABLE septa_stops (
         )
 );
 
--- 5. SEPTA routes available at each stop
-CREATE TABLE septa_stop_routes (
-    stop_id TEXT NOT NULL,
+-- 5. Transit routes.  A route is stored once, even when it serves many stops.
+CREATE TABLE septa_transit_routes (
     route_id TEXT NOT NULL,
+    feed TEXT NOT NULL,
     route_short_name TEXT,
     route_long_name TEXT,
     route_type INTEGER,
+
+    PRIMARY KEY (route_id, feed)
+);
+
+-- 6. Many-to-many relationship between stops and transit routes.
+CREATE TABLE stop_routes (
+    stop_id TEXT NOT NULL,
+    route_id TEXT NOT NULL,
     feed TEXT NOT NULL,
 
-    PRIMARY KEY (stop_id, route_id),
+    PRIMARY KEY (stop_id, route_id, feed),
 
     CONSTRAINT fk_stop_route_stop
         FOREIGN KEY (stop_id)
         REFERENCES septa_stops(stop_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_stop_route_route
+        FOREIGN KEY (route_id, feed)
+        REFERENCES septa_transit_routes(route_id, feed)
         ON DELETE CASCADE
 );
-
--- Indexes for faster search and spatial queries
-CREATE INDEX properties_location_search_idx
-    ON properties USING GIN (location gin_trgm_ops);
-
-CREATE INDEX violations_opa_account_idx
-    ON violations(opa_account_num);
-
-CREATE INDEX violations_property_parcel_idx
-    ON violations(property_parcel_number);
-
-CREATE INDEX incidents_date_idx
-    ON incidents(incident_date);
-
-CREATE INDEX incidents_offense_category_idx
-    ON incidents(offense_category);
-
-CREATE INDEX properties_geom_idx
-    ON properties USING GIST(geom);
-
-CREATE INDEX violations_geom_idx
-    ON violations USING GIST(geom);
-
-CREATE INDEX incidents_geom_idx
-    ON incidents USING GIST(geom);
-
-CREATE INDEX septa_stops_geom_idx
-    ON septa_stops USING GIST(geom);

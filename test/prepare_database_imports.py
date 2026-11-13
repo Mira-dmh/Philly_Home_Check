@@ -21,6 +21,7 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 SOURCE_DIR = PROJECT_DIR / "data" / "original"
 OUTPUT_DIR = PROJECT_DIR / "data" / "cleaned"
+LEGACY_OUTPUTS = ("septa_stop_routes_import.csv",)
 
 PROPERTY_COLUMNS = [
     "parcel_number", "location", "address_normalized", "owner_1", "owner_2", "zip_code", "zoning",
@@ -35,11 +36,12 @@ VIOLATION_COLUMNS = [
     "case_status", "address", "zip_code", "council_district", "latitude", "longitude",
 ]
 INCIDENT_COLUMNS = [
-    "incident_id", "dc_dist", "psa", "dispatch_date_time", "incident_date", "incident_time",
-    "hour", "location_block", "ucr_general", "offense_category", "latitude", "longitude", "geom_wkt",
+    "incident_id", "offense_category", "incident_date", "incident_time", "dispatch_date_time",
+    "hour", "latitude", "longitude", "geog",
 ]
 STOP_COLUMNS = ["stop_id", "stop_name", "latitude", "longitude", "location_type", "feed", "route_count"]
-ROUTE_COLUMNS = ["stop_id", "route_id", "route_short_name", "route_long_name", "route_type", "feed"]
+TRANSIT_ROUTE_COLUMNS = ["route_id", "feed", "route_short_name", "route_long_name", "route_type"]
+STOP_ROUTE_COLUMNS = ["stop_id", "route_id", "feed"]
 
 POINT_2272 = re.compile(
     r"^\s*SRID=2272;POINT\s*\(\s*([-+0-9.eE]+)\s+([-+0-9.eE]+)\s*\)\s*$"
@@ -451,13 +453,11 @@ def clean_incidents() -> dict[str, int]:
                 if offense_category == "Unknown":
                     stats["missing_offense_category"] += 1
                 writer.writerow({
-                    "incident_id": incident_id, "dc_dist": text(raw.get("dc_dist")), "psa": text(raw.get("psa")),
-                    "dispatch_date_time": dispatch_date_time,
+                    "incident_id": incident_id, "offense_category": offense_category,
                     "incident_date": incident_date, "incident_time": incident_time,
-                    "hour": hour, "location_block": text(raw.get("location_block")),
-                    "ucr_general": text(raw.get("ucr_general")), "offense_category": offense_category,
+                    "dispatch_date_time": dispatch_date_time, "hour": hour,
                     "latitude": latitude, "longitude": longitude,
-                    "geom_wkt": f"POINT({longitude} {latitude})",
+                    "geog": f"POINT({longitude} {latitude})",
                 })
                 seen.add(incident_id)
                 stats["clean_rows"] += 1
@@ -510,21 +510,27 @@ def clean_stops() -> tuple[set[str], dict[str, int]]:
 
 def clean_stop_routes(valid_stops: set[str]) -> dict[str, int]:
     source = SOURCE_DIR / "septa_stop_routes.csv"
-    seen: set[tuple[str, str]] = set()
+    seen_stop_routes: set[tuple[str, str, str]] = set()
+    routes: dict[tuple[str, str], dict[str, str]] = {}
     stats = Counter()
-    out_handle, writer = output_writer(OUTPUT_DIR / "septa_stop_routes_import.csv", ROUTE_COLUMNS)
+    route_handle, route_writer = output_writer(
+        OUTPUT_DIR / "septa_transit_routes_import.csv", TRANSIT_ROUTE_COLUMNS,
+    )
+    stop_route_handle, stop_route_writer = output_writer(
+        OUTPUT_DIR / "stop_routes_import.csv", STOP_ROUTE_COLUMNS,
+    )
     reject_handle, reject = rejection_writer("septa_stop_routes")
     try:
         with open_csv(source) as handle:
             for row_no, raw in enumerate(csv.DictReader(handle), start=2):
                 stats["source_rows"] += 1
                 stop_id, route_id, feed = text(raw.get("stop_id")), text(raw.get("route_id")), text(raw.get("feed"))
-                composite_key = (stop_id, route_id)
+                composite_key = (stop_id, route_id, feed)
                 if not stop_id or not route_id or not feed:
                     reason = "missing stop_id, route_id, or feed"
                 elif stop_id not in valid_stops:
                     reason = "stop_id absent from cleaned septa_stops"
-                elif composite_key in seen:
+                elif composite_key in seen_stop_routes:
                     reason = "duplicate stop_id, route_id, feed"
                 else:
                     reason = ""
@@ -532,16 +538,27 @@ def clean_stop_routes(valid_stops: set[str]) -> dict[str, int]:
                     reject.writerow({"source_row": row_no, "reason": reason, "source_key": "|".join((stop_id, route_id, feed))})
                     stats["rejected"] += 1
                     continue
-                writer.writerow({
-                    "stop_id": stop_id, "route_id": route_id,
+                route_key = (route_id, feed)
+                route = {
+                    "route_id": route_id, "feed": feed,
                     "route_short_name": text(raw.get("route_short_name")),
                     "route_long_name": text(raw.get("route_long_name")),
-                    "route_type": integer(raw.get("route_type")), "feed": feed,
-                })
-                seen.add(composite_key)
+                    "route_type": integer(raw.get("route_type")),
+                }
+                previous_route = routes.get(route_key)
+                if previous_route is None:
+                    routes[route_key] = route
+                    route_writer.writerow(route)
+                elif previous_route != route:
+                    # The source repeats route metadata for every stop.  Keep
+                    # the first version but record any inconsistent duplicate.
+                    stats["conflicting_route_metadata"] += 1
+                stop_route_writer.writerow({"stop_id": stop_id, "route_id": route_id, "feed": feed})
+                seen_stop_routes.add(composite_key)
                 stats["clean_rows"] += 1
     finally:
-        out_handle.close()
+        route_handle.close()
+        stop_route_handle.close()
         reject_handle.close()
     return dict(stats)
 
@@ -550,7 +567,7 @@ def write_summary(stats_by_table: dict[str, dict[str, int]]) -> None:
     ordered_metrics = [
         "source_rows", "clean_rows", "rejected", "missing_or_invalid_coordinates", "unmatched_opa_account",
         "invalid_resolution_dates", "missing_offense_category", "invalid_or_missing_incident_id",
-        "duplicate_incident_id", "invalid_dispatch_datetime",
+        "duplicate_incident_id", "invalid_dispatch_datetime", "conflicting_route_metadata",
     ]
     with (OUTPUT_DIR / "database_import_cleaning_summary.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=["table", *ordered_metrics])
@@ -561,6 +578,11 @@ def write_summary(stats_by_table: dict[str, dict[str, int]]) -> None:
 
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    # The source used to be exported as one denormalized stop-route CSV.  The
+    # current schema imports two normalized files, so remove an old generated
+    # artifact if it is present after upgrading the pipeline.
+    for filename in LEGACY_OUTPUTS:
+        (OUTPUT_DIR / filename).unlink(missing_ok=True)
     properties, property_stats = clean_properties()
     violation_stats = clean_violations(properties)
     incident_stats = clean_incidents()
@@ -568,7 +590,7 @@ def main() -> None:
     route_stats = clean_stop_routes(stops)
     stats_by_table = {
         "properties": property_stats, "violations": violation_stats, "incidents": incident_stats,
-        "septa_stops": stop_stats, "septa_stop_routes": route_stats,
+        "septa_stops": stop_stats, "stop_routes": route_stats,
     }
     write_summary(stats_by_table)
     print("Database import files created in:", OUTPUT_DIR)
