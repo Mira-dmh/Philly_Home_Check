@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 
-# Large raw input datasets and generated CSV outputs stay local.
+# Large raw input datasets and generated CSV outputs stay local.git fetch origin
+data/raw/*.csv
+data/processed/*.csv
 data/original/*.csv
 data/cleaned/*.csv
