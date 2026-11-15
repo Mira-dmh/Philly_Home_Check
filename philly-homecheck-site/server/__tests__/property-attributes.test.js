@@ -8,11 +8,13 @@ const { properties, property } = require('../routes');
 const response = () => ({ json: jest.fn(), status: jest.fn().mockReturnThis() });
 
 test('property endpoints select every actual column, serialize geography, and preserve missing values', async () => {
-  const fs = require('fs');
-  const schema = fs.readFileSync(require('path').join(__dirname, '../../../SQL/01_schema.sql'), 'utf8');
-  const columns = schema.split('CREATE TABLE properties (')[1].split(');')[0]
-    .split('\n').map(line => line.trim()).filter(Boolean)
-    .map(line => ({ name: line.split(/\s/)[0], type: line.includes('GEOGRAPHY') ? 'geography' : 'text' }));
+  // Sample pg_attribute rows for the properties table (the first query getPropertyProjection runs)
+  const columns = [
+    'parcel_number', 'location', 'address_normalized', 'owner_1', 'owner_2', 'zip_code', 'zoning',
+    'market_value', 'building_code', 'building_code_description', 'category_code',
+    'category_code_description', 'census_tract', 'number_of_bathrooms', 'number_of_bedrooms',
+    'total_livable_area', 'year_built', 'building_age', 'is_residential', 'latitude', 'longitude',
+  ].map(name => ({ name, type: 'text' })).concat({ name: 'geom', type: 'geography' });
   const row = Object.fromEntries(columns.map(({ name }) => [name, null]));
   Object.assign(row, { parcel_number: '123456789', address_normalized: '123 TEST ST', market_value: 200000 });
   mockQuery.mockResolvedValueOnce({ rows: columns }).mockResolvedValueOnce({ rows: [row] });

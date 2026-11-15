@@ -174,7 +174,6 @@ export default function HomePage() {
               ))}
             </tbody>
           </table>
-          <p className="coverage-note">{SEPTA_COVERAGE_DETAIL}</p>
         </section>
       </div>
 

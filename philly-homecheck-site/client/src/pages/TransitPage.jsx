@@ -7,7 +7,7 @@ import StopSearch from '../components/StopSearch';
 import { formatNumber, formatRouteType } from '../helpers/formatter';
 import config from '../config.json';
 import SourceLink from '../components/SourceLink';
-import { SOURCES, SEPTA_COVERAGE, SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
+import { SOURCES } from '../helpers/sources';
 
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
 
@@ -71,7 +71,7 @@ export default function TransitPage() {
           <p className='eyebrow'>Transit</p>
           <h2>SEPTA stops and routes</h2>
         </div>
-        <p>Find the buses, trolleys, subways and Regional Rail lines at a stop, or the stops closest to an address. {SEPTA_COVERAGE}. {SEPTA_COVERAGE_DETAIL}</p>
+        <p>Find the buses, trolleys, subways and Regional Rail lines at a stop, or the stops closest to an address.</p>
       </div>
 
       <section className='query-panel'>

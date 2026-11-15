@@ -35,26 +35,6 @@ The original denormalized stop-route source becomes two files:
 
 Source and generated CSV files remain local and are ignored by Git.
 
-## Database setup
-
-Set `DATABASE_URL` locally; never commit the RDS password.  After connecting
-to the default `postgres` database, create the project database once:
-
-```sql
-CREATE DATABASE philly_homecheck;
-```
-
-Then run the schema, bulk import, and post-load indexes in order:
-
-```bash
-psql "$DATABASE_URL" -f SQL/01_schema.sql
-(cd data/cleaned && psql "$DATABASE_URL" -f ../../SQL/02_load_data.sql)
-psql "$DATABASE_URL" -f SQL/03_indexes.sql
-```
-
-The complete Milestone 3 query set, descriptions, access guidance, and the
-reproducible runbook are in [`docs/milestone3_queries.md`](docs/milestone3_queries.md).
-
 ## Website
 
 The web app (Express API + React client) lives in `philly-homecheck-site/`. See [philly-homecheck-site/README.md](philly-homecheck-site/README.md) for setup: you need Node.js 20.19+, a local `server/config.json` with the database password (not committed), and your IP allowed in the RDS security group.

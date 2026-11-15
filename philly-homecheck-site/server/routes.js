@@ -8,7 +8,7 @@ types.setTypeParser(20, val => parseInt(val, 10)); // DO NOT DELETE THIS (same a
 types.setTypeParser(1700, val => parseFloat(val));
 
 // Create PostgreSQL connection using database credentials provided in config.json
-// (config.json is gitignored; copy config.example.json and fill it in)
+// (config.json is gitignored; create it as shown in philly-homecheck-site/README.md)
 const connection = new Pool({
   host: config.rds_host,
   user: config.rds_user,
@@ -135,7 +135,7 @@ const properties = async function(req, res) {
       FROM properties
       WHERE zip_code = $1
         AND market_value BETWEEN $2 AND $3
-      ORDER BY market_value DESC NULLS LAST`, [zipCode, minValue, maxValue], req.query);
+      ORDER BY market_value DESC NULLS LAST, parcel_number`, [zipCode, minValue, maxValue], req.query);
 
     const data = await connection.query(sql, params);
     res.json(data.rows);

@@ -54,7 +54,7 @@ const orm_properties = async function(req, res) {
         eq(properties.zip_code, zipCode),
         between(properties.market_value, String(minValue), String(maxValue)),
       ))
-      .orderBy(sql`${properties.market_value} DESC NULLS LAST`);
+      .orderBy(sql`${properties.market_value} DESC NULLS LAST`, properties.parcel_number);
 
     if (page !== undefined) {
       const offset = (Number(page) - 1) * pageSize;
