@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 
+import Mural from '../components/Mural';
+import PosterStat from '../components/PosterStat';
 import AddressSearch from '../components/AddressSearch';
 import LazyTable from '../components/LazyTable';
 import PropertyCard from '../components/PropertyCard';
@@ -48,6 +50,8 @@ export default function PropertiesPage() {
     <main className='page theme-homes'>
       {selectedParcel && <PropertyCard parcelNumber={selectedParcel} handleClose={() => setSelectedParcel(null)} />}
       <div className='section-heading'>
+        <Mural seed='homes' cols={4} rows={3} className='poster-mural' />
+        <PosterStat dataset={0} />
         <div>
           <p className='eyebrow'>Homes</p>
           <h2>Search homes by address, ZIP code, or assessed value</h2>

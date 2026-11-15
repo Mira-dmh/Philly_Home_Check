@@ -12,14 +12,15 @@ import ViolationsPage from './pages/ViolationsPage';
 import TransitPage from './pages/TransitPage';
 import ComparePage from './pages/ComparePage';
 
-const ink = '#17171c';
+const ink = '#16122b';
 const paper = '#ffffff';
-const page = '#fbf8f1';
-const blue = '#2456c9';
-const line = '#e4dfd3';
-const muted = '#57565c';
+const page = '#16122b';
+const cream = '#fff8ea';
+const blue = '#3257ea';
+const line = '#e6dcc6';
+const muted = '#575270';
 const sans = '"Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
-const display = '"Archivo", "Public Sans", system-ui, sans-serif';
+const display = '"Bricolage Grotesque", "Public Sans", system-ui, sans-serif';
 
 // Small uppercase column headers shared by the MUI tables and the data grid.
 // --theme-soft is the light tint of the topic color set by the .theme-* classes in styles.css.
@@ -59,15 +60,15 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           backgroundColor: paper,
-          borderRadius: 8,
+          borderRadius: 16,
           fontFamily: sans,
-          fontWeight: 500,
+          fontWeight: 600,
           '& .MuiOutlinedInput-notchedOutline': { borderColor: ink, borderWidth: 2, transition: 'box-shadow 0.1s ease' },
           '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: ink },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
             borderColor: ink,
             borderWidth: 2,
-            boxShadow: '3px 3px 0 var(--theme)',
+            boxShadow: '0 0 0 4px var(--theme)',
           },
         },
       },
@@ -75,14 +76,21 @@ export const theme = createTheme({
     MuiAutocomplete: {
       styleOverrides: {
         // 48px tall, the same height as the plain inputs and buttons (--control-h in styles.css)
-        inputRoot: { paddingTop: 5, paddingBottom: 5 },
+        inputRoot: { paddingTop: 9, paddingBottom: 9 },
         paper: {
           marginTop: 6,
           border: `2px solid ${ink}`,
-          borderRadius: 8,
-          boxShadow: `5px 5px 0 ${ink}`,
+          borderRadius: 16,
+          boxShadow: 'none',
         },
-        option: { paddingTop: 8, paddingBottom: 8 },
+        listbox: { padding: 6 },
+        option: {
+          paddingTop: 8,
+          paddingBottom: 8,
+          borderRadius: 12,
+          '&.Mui-focused': { backgroundColor: '#fff0bd !important' },
+          '&[aria-selected="true"]': { backgroundColor: '#ffdcec !important' },
+        },
       },
     },
     MuiTableCell: {
@@ -101,14 +109,14 @@ export const theme = createTheme({
     },
     MuiTableRow: {
       styleOverrides: {
-        root: { '&.MuiTableRow-hover:hover': { backgroundColor: page } },
+        root: { '&.MuiTableRow-hover:hover': { backgroundColor: cream } },
       },
     },
     MuiDataGrid: {
       styleOverrides: {
         root: {
-          border: `2px solid ${ink}`,
-          borderRadius: 8,
+          border: 0,
+          borderRadius: 18,
           backgroundColor: paper,
           fontFamily: sans,
           fontVariantNumeric: 'tabular-nums',
@@ -118,8 +126,9 @@ export const theme = createTheme({
           '& .MuiDataGrid-columnSeparator': { display: 'none' },
           '& .MuiDataGrid-cell': { borderColor: line },
           '& .MuiDataGrid-cell:focus, & .MuiDataGrid-columnHeader:focus': { outline: 'none' },
-          '& .MuiDataGrid-row:hover': { backgroundColor: page },
+          '& .MuiDataGrid-row:hover': { backgroundColor: cream },
           '& .MuiDataGrid-footerContainer': { borderColor: line },
+          '& .MuiDataGrid-overlay': { backgroundColor: 'transparent' },
         },
       },
     },
@@ -130,13 +139,16 @@ export const theme = createTheme({
 // We use React Router's BrowserRouter and Routes components to define the pages for
 // our application, with each Route component representing a page and the common
 // NavBar component allowing us to navigate between pages (with hyperlinks).
-// DataCoverage is a common footer telling users how current each dataset is
+// DataCoverage is a common footer telling users how current each dataset is.
+// app-shell places the navigation rail beside the page (see styles.css)
 export default function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <BrowserRouter>
+        <div className="app-shell">
         <NavBar />
+        <div className="app-main">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/properties" element={<PropertiesPage />} />
@@ -147,6 +159,8 @@ export default function App() {
           <Route path="/compare" element={<ComparePage />} />
         </Routes>
         <DataCoverage />
+        </div>
+        </div>
       </BrowserRouter>
     </ThemeProvider>
   );

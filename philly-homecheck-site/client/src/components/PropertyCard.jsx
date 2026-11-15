@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Box, Button, Modal } from '@mui/material';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip } from 'recharts';
 import { NavLink } from 'react-router-dom';
 
-import { formatCurrency, formatOpaAccount } from '../helpers/formatter';
+import { CHART_COLORS, formatCurrency, formatOpaAccount } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
 
 // PropertyCard is a modal (like SongCard in HW4). Whether it is open is handled by the parent
@@ -77,10 +77,12 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
           ? (
             <ResponsiveContainer height={Math.max(120, violationData.length * 40)}>
               <BarChart data={violationData} layout='vertical' margin={{ left: 40 }}>
-                <XAxis type='number' allowDecimals={false} stroke='#17171c' fontSize={12} />
-                <YAxis type='category' dataKey='category' width={160} stroke='#17171c' fontSize={12} />
-                <Tooltip cursor={{ fill: '#fff2cc' }} />
-                <Bar dataKey='violation_count' name='Violations' fill='#f6bb1f' stroke='#17171c' strokeWidth={1.5} radius={[0, 5, 5, 0]} barSize={22} />
+                <XAxis type='number' allowDecimals={false} stroke='#16122b' fontSize={12} />
+                <YAxis type='category' dataKey='category' width={160} stroke='#16122b' fontSize={12} />
+                <Tooltip cursor={{ fill: 'rgba(22, 18, 43, 0.06)' }} />
+                <Bar dataKey='violation_count' name='Violations' fill='#ffc933' radius={[0, 10, 10, 0]} barSize={24}>
+                  {violationData.map((row, i) => <Cell key={row.category} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           )

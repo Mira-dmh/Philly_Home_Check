@@ -44,3 +44,6 @@ export function formatDistance(meters) {
   if (n < 1000) return `${Math.round(n)} m`;
   return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)} km`;
 }
+
+// Bar colors for charts, one per category (same palette as styles.css)
+export const CHART_COLORS = ['#3257ea', '#ffc933', '#e8412b', '#0c8c6c', '#8447e0', '#ff7fb6', '#ff8b24', '#45bdf5', '#b5de3c'];

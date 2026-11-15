@@ -12,7 +12,14 @@ const brickPin = L.divIcon({
 
 // Sticky muted map for a property report. Uses keyless OpenStreetMap tiles when
 // coordinates are available from properties.gis_point; otherwise a placeholder.
-export default function PropertyMap({ coords, address }) {
+export default function PropertyMap({ coords, address, loading = false }) {
+  if (loading) {
+    return (
+      <div className="map-panel map-placeholder">
+        <p>Loading map…</p>
+      </div>
+    );
+  }
   if (!coords) {
     return (
       <div className="map-panel map-placeholder">

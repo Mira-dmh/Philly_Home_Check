@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CircularProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 
+import Mural from '../components/Mural';
 import AddressSearch from '../components/AddressSearch';
 import { formatCurrency, formatDate, formatNumber } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
@@ -172,6 +173,7 @@ export default function ComparePage() {
   return (
     <main className='page theme-compare'>
       <div className='section-heading'>
+        <Mural seed='compare' cols={4} rows={3} className='poster-mural' />
         <div>
           <p className='eyebrow'>Compare homes</p>
           <h2>Compare two properties</h2>

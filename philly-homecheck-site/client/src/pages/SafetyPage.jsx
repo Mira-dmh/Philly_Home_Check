@@ -3,13 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { DataGrid } from '@mui/x-data-grid';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import Mural from '../components/Mural';
+import PosterStat from '../components/PosterStat';
 import AddressSearch from '../components/AddressSearch';
 import { formatNumber } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
 import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
-const COLORS = ['#2456c9', '#f6bb1f', '#cf4129', '#12806a', '#7a3fa5'];
+const COLORS = ['#3257ea', '#ffc933', '#e8412b', '#0c8c6c', '#8447e0', '#ff7fb6', '#ff8b24', '#45bdf5', '#b5de3c'];
 const EXAMPLE_HOME = { parcel_number: '33185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
 
 // Q4 (crime types by year, starting from a date) and a shortcut to the property report (Q6) for an address
@@ -19,8 +21,10 @@ export default function SafetyPage() {
   const [data, setData] = useState([]);
   const [pageSize, setPageSize] = useState(10);
   const [home, setHome] = useState(EXAMPLE_HOME);
+  const [loading, setLoading] = useState(true);
 
   const search = (date) => {
+    setLoading(true);
     fetch(`${API_URL}/incident_categories?start_date=${encodeURIComponent(date)}`)
       .then(res => {
         if (!res.ok) {
@@ -32,7 +36,8 @@ export default function SafetyPage() {
       .catch(err => {
         console.error(err);
         alert('Unable to load crime data. Please check the date and try again.');
-      });
+      })
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
@@ -59,6 +64,8 @@ export default function SafetyPage() {
   return (
     <main className='page theme-safety'>
       <div className='section-heading'>
+        <Mural seed='safety' cols={4} rows={3} className='poster-mural' />
+        <PosterStat dataset={2} />
         <div>
           <p className='eyebrow'>Safety</p>
           <h2>Crime reported in Philadelphia</h2>
@@ -102,13 +109,13 @@ export default function SafetyPage() {
               <p className='chart-title'>Top {chartData.length} types of crime</p>
               <ResponsiveContainer width='100%' height={chartData.length * 44 + 60}>
                 <BarChart data={chartData} layout='vertical' margin={{ left: 60 }}>
-                  <CartesianGrid strokeDasharray='3 3' stroke='#e4dfd3' horizontal={false} />
-                  <XAxis type='number' tickFormatter={formatNumber} stroke='#17171c' fontSize={12} />
-                  <YAxis type='category' dataKey='category' width={200} stroke='#17171c' fontSize={12} />
-                  <Tooltip formatter={formatNumber} cursor={{ fill: '#e1e9fc' }} />
+                  <CartesianGrid strokeDasharray='3 3' stroke='#e6dcc6' horizontal={false} />
+                  <XAxis type='number' tickFormatter={formatNumber} stroke='#16122b' fontSize={12} />
+                  <YAxis type='category' dataKey='category' width={200} stroke='#16122b' fontSize={12} />
+                  <Tooltip formatter={formatNumber} cursor={{ fill: 'rgba(22, 18, 43, 0.06)' }} />
                   {years.length > 1 && <Legend />}
                   {years.map((y, i) => (
-                    <Bar key={y} dataKey={y} name={String(y)} fill={COLORS[i % COLORS.length]} stroke='#17171c' strokeWidth={1.5} radius={[0, 5, 5, 0]}>
+                    <Bar key={y} dataKey={y} name={String(y)} fill={COLORS[i % COLORS.length]} radius={[0, 10, 10, 0]}>
                       {/* with a single year, give every crime type its own color */}
                       {years.length === 1 && chartData.map((entry, j) => <Cell key={entry.category} fill={COLORS[j % COLORS.length]} />)}
                     </Bar>
@@ -119,6 +126,7 @@ export default function SafetyPage() {
           )}
           <DataGrid
             rows={data}
+            loading={loading}
             columns={columns}
             pageSize={pageSize}
             rowsPerPageOptions={[5, 10, 25]}

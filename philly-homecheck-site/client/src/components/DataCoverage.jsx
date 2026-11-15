@@ -1,3 +1,4 @@
+import Mural from './Mural';
 import { SOURCES, SEPTA_COVERAGE, SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
 
 // Footer shown on every page (rendered in App.jsx under the routes) telling users how current the data is.
@@ -12,6 +13,7 @@ export const DATA_COVERAGE = [
 export default function DataCoverage() {
   return (
     <footer className='data-coverage' aria-label='Data sources'>
+      <Mural seed='footer' cols={16} rows={1} className='footer-mural' />
       <div className='site-wrap'>
       <h2>Data sources</h2>
       <table className='plain-table coverage-table'>

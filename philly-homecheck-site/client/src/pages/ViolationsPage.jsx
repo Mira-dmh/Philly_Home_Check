@@ -3,6 +3,8 @@ import { Link } from '@mui/material';
 import { NavLink } from 'react-router-dom';
 import { DataGrid } from '@mui/x-data-grid';
 
+import Mural from '../components/Mural';
+import PosterStat from '../components/PosterStat';
 import AddressSearch from '../components/AddressSearch';
 import LazyTable from '../components/LazyTable';
 import PropertyCard from '../components/PropertyCard';
@@ -66,6 +68,8 @@ export default function ViolationsPage() {
     <main className='page theme-violations'>
       {selectedParcel && <PropertyCard parcelNumber={selectedParcel} handleClose={() => setSelectedParcel(null)} />}
       <div className='section-heading'>
+        <Mural seed='violations' cols={4} rows={3} className='poster-mural' />
+        <PosterStat dataset={1} />
         <div>
           <p className='eyebrow'>Code violations</p>
           <h2>Open code violations</h2>

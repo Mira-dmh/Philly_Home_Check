@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DataGrid } from '@mui/x-data-grid';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import AddressSearch from '../components/AddressSearch';
 import PropertyMap from '../components/PropertyMap';
 import SourceLink from '../components/SourceLink';
-import { formatCurrency, formatDate, formatDistance, formatNumber, formatOpaAccount, getPropertyCoords } from '../helpers/formatter';
+import TopicIcon from '../components/TopicIcon';
+import Mural from '../components/Mural';
+import { CHART_COLORS, formatCurrency, formatDate, formatDistance, formatNumber, formatOpaAccount, getPropertyCoords } from '../helpers/formatter';
 import { SOURCES } from '../helpers/sources';
 import { API_URL } from '../helpers/api';
 
@@ -41,10 +43,18 @@ export default function PropertyInfoPage() {
   const [openViolationData, setOpenViolationData] = useState([]);
   const [radius, setRadius] = useState('1000');
   const [pageSize, setPageSize] = useState(10);
+  // Which part of the report is showing: overview, violations, safety or transit
+  const [tab, setTab] = useState('overview');
+  // Which of the slower lookups have answered, so the page can say "Loading…" instead of "none"
+  const [loaded, setLoaded] = useState({ violations: false, incidents: false, stops: false });
+  const markLoaded = (key) => setLoaded(prev => ({ ...prev, [key]: true }));
 
   useEffect(() => {
     setPropertyData(null);
     setOpenViolationData([]);
+    setViolationData([]);
+    setStopData([]);
+    setLoaded(prev => ({ ...prev, violations: false, stops: false }));
     fetch(`${api}/property/${encodeURIComponent(parcel_number)}`)
       .then(res => res.json())
       .then(resJson => {
@@ -59,7 +69,7 @@ export default function PropertyInfoPage() {
 
     fetch(`${api}/property_violations/${encodeURIComponent(opa)}`)
       .then(res => res.json())
-      .then(resJson => setViolationData(resJson));
+      .then(resJson => { setViolationData(Array.isArray(resJson) ? resJson : []); markLoaded('violations'); });
 
     fetch(`${api}/resolution_time/${encodeURIComponent(opa)}`)
       .then(res => res.json())
@@ -67,13 +77,17 @@ export default function PropertyInfoPage() {
 
     fetch(`${api}/nearby_stops/${encodeURIComponent(parcel_number)}?radius_meters=500&limit=12`)
       .then(res => res.json())
-      .then(resJson => setStopData(Array.isArray(resJson) ? resJson : []));
+      .then(resJson => { setStopData(Array.isArray(resJson) ? resJson : []); markLoaded('stops'); });
   }, [parcel_number]);
 
   useEffect(() => {
+    setLoaded(prev => ({ ...prev, incidents: false }));
     fetch(`${api}/nearby_incidents/${encodeURIComponent(parcel_number)}?radius_meters=${radius}`)
       .then(res => res.json())
-      .then(resJson => setIncidentData((Array.isArray(resJson) ? resJson : []).map(row => ({ id: row.offense_category, ...row }))));
+      .then(resJson => {
+        setIncidentData((Array.isArray(resJson) ? resJson : []).map(row => ({ id: row.offense_category, ...row })));
+        markLoaded('incidents');
+      });
   }, [parcel_number, radius]);
 
   const found = propertyData && Object.keys(propertyData).length > 0;
@@ -93,8 +107,10 @@ export default function PropertyInfoPage() {
   ];
 
   return (
-    <main className='page report-page theme-homes'>
+    <main className='page report-page theme-homes' data-tab={tab}>
       <header className='report-head'>
+        {/* Every address gets its own mural: the pattern is seeded by the parcel number */}
+        <Mural seed={String(parcel_number)} cols={3} rows={3} className='head-mural' />
         <p className='kicker'>Property report</p>
         <h1>{address}</h1>
         {found && <p className='report-sub'>Philadelphia, PA {propertyData.zip_code}</p>}
@@ -124,7 +140,7 @@ export default function PropertyInfoPage() {
         </div>
         <div className='summary-item'>
           <span className='summary-label'>Nearest transit</span>
-          <strong className='summary-value'>{nearestStop ? nearestStop.stop_name : (found ? 'None within 500 m' : '—')}</strong>
+          <strong className='summary-value'>{nearestStop ? nearestStop.stop_name : (found && loaded.stops ? 'None within 500 m' : '—')}</strong>
           <span className='summary-note'>
             {nearestStop
               ? `${formatDistance(nearestStop.distance_meters)} away${nearestStop.routes ? ` · Routes ${nearestStop.routes}` : ''}`
@@ -133,7 +149,23 @@ export default function PropertyInfoPage() {
         </div>
       </div>
 
-      <section className='report-section report-first'>
+      <div className='report-tabs' role='tablist' aria-label='Report sections'>
+        {[
+          ['overview', 'homes', 'Overview', null, true],
+          ['violations', 'violations', 'Violations', totalViolations, loaded.violations],
+          ['safety', 'safety', 'Crime nearby', totalIncidents, loaded.incidents],
+          ['transit', 'transit', 'Transit', stopData.length, loaded.stops],
+        ].map(([id, topic, label, count, ready]) => (
+          <button key={id} type='button' role='tab' aria-selected={tab === id}
+            className={`report-tab theme-${topic}${tab === id ? ' active' : ''}`} onClick={() => setTab(id)}>
+            <TopicIcon name={topic} size={20} />
+            {label}
+            {count !== null && <span className='tab-count tabular'>{ready ? formatNumber(count) : '…'}</span>}
+          </button>
+        ))}
+      </div>
+
+      <section className='report-section report-first' data-section='overview'>
         <h2>About this property</h2>
         {found
           ? (
@@ -157,11 +189,11 @@ export default function PropertyInfoPage() {
       </section>
 
       <aside className='report-map'>
-        <PropertyMap coords={coords} address={found ? propertyData.address_normalized : ''} />
+        <PropertyMap coords={coords} address={found ? propertyData.address_normalized : ''} loading={propertyData === null} />
       </aside>
 
       <div className='report-rest'>
-        <section className='report-section theme-violations'>
+        <section className='report-section theme-violations' data-section='violations'>
           <h2>Open violations</h2>
           <p className='query-description'>Problems Licenses &amp; Inspections still lists as open, by type, with the oldest recorded date.</p>
           {openViolationData.length
@@ -193,7 +225,7 @@ export default function PropertyInfoPage() {
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </section>
 
-        <section className='report-section theme-violations'>
+        <section className='report-section theme-violations' data-section='violations'>
           <h2>Code violations since 2019, by type</h2>
           <p className='query-description'>Licenses &amp; Inspections violations at this address since January 2019.</p>
           {violationData.length
@@ -212,24 +244,29 @@ export default function PropertyInfoPage() {
                     ))}
                   </tbody>
                 </table>
+                {/* drawn only while its tab is open: a chart cannot measure itself inside a hidden section */}
+                {tab === 'violations' && (
                 <div className='chart'>
                   <ResponsiveContainer width='100%' height={Math.max(120, violationData.length * 42)}>
                     <BarChart data={violationData} layout='vertical' margin={{ left: 16, right: 8, top: 8, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray='3 3' stroke='#e4dfd3' horizontal={false} />
-                      <XAxis type='number' allowDecimals={false} stroke='#17171c' fontSize={12} />
-                      <YAxis type='category' dataKey='category' width={150} stroke='#17171c' fontSize={12} />
-                      <Tooltip cursor={{ fill: '#fff2cc' }} />
-                      <Bar dataKey='violation_count' name='Violations' fill='#f6bb1f' stroke='#17171c' strokeWidth={1.5} radius={[0, 5, 5, 0]} barSize={22} />
+                      <CartesianGrid strokeDasharray='3 3' stroke='#e6dcc6' horizontal={false} />
+                      <XAxis type='number' allowDecimals={false} stroke='#16122b' fontSize={12} />
+                      <YAxis type='category' dataKey='category' width={150} stroke='#16122b' fontSize={12} />
+                      <Tooltip cursor={{ fill: 'rgba(22, 18, 43, 0.06)' }} />
+                      <Bar dataKey='violation_count' name='Violations' fill='#ffc933' radius={[0, 10, 10, 0]} barSize={24}>
+                        {violationData.map((row, i) => <Cell key={row.category} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+                )}
               </>
             )
-            : <p className='demo-note'>No code violations recorded for this property since 2019.</p>}
+            : <p className='demo-note'>{loaded.violations ? 'No code violations recorded for this property since 2019.' : 'Loading…'}</p>}
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </section>
 
-        <section className='report-section theme-violations'>
+        <section className='report-section theme-violations' data-section='violations'>
           <h2>How fast problems were resolved</h2>
           <p className='query-description'>Average days from a violation to its resolution at this property, compared with the citywide average for the same type.</p>
           {resolutionData.length
@@ -263,22 +300,25 @@ export default function PropertyInfoPage() {
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </section>
 
-        <section className='report-section theme-safety'>
+        <section className='report-section theme-safety' data-section='safety'>
           <h2>Crime reported nearby</h2>
           <p className='query-description'>Police-reported incidents in 2026 (through Oct 16) around this address, most common types first.</p>
           <div className='search-panel compact-panel'>
             <div className='fields mode-fields'>
-              <label>Distance from this home
-                <select value={radius} onChange={e => setRadius(e.target.value)}>
-                  <option value='500'>Within 500 m (about a 6-minute walk)</option>
-                  <option value='1000'>Within 1 km (about a 12-minute walk)</option>
-                  <option value='2000'>Within 2 km</option>
-                </select>
-              </label>
+              <div className='chip-field'>
+                <span id='report-distance'>Distance from this home</span>
+                <div className='chips' role='radiogroup' aria-labelledby='report-distance'>
+                  {[['500', '500 m · 6 min walk'], ['1000', '1 km · 12 min walk'], ['2000', '2 km']].map(([value, label]) => (
+                    <button key={value} type='button' role='radio' aria-checked={radius === value}
+                      className={`chip${radius === value ? ' active' : ''}`} onClick={() => setRadius(value)}>{label}</button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
           {incidentData.length
             ? (
+              tab === 'safety' && (
               <div className='result-area flush'>
                 <DataGrid
                   rows={incidentData}
@@ -289,12 +329,13 @@ export default function PropertyInfoPage() {
                   autoHeight
                 />
               </div>
+              )
             )
-            : <p className='demo-note'>No reported crimes within {distanceLabel} of this address.</p>}
+            : <p className='demo-note'>{loaded.incidents ? `No reported crimes within ${distanceLabel} of this address.` : 'Counting reports nearby…'}</p>}
           <SourceLink href={SOURCES.crime.href}>{SOURCES.crime.label}</SourceLink>
         </section>
 
-        <section className='report-section theme-transit'>
+        <section className='report-section theme-transit' data-section='transit'>
           <h2>SEPTA stops near this home</h2>
           <p className='query-description'>Stops within 500 m, nearest first. Choose a stop to see every route that serves it.</p>
           {stopData.length
@@ -318,7 +359,7 @@ export default function PropertyInfoPage() {
                 </tbody>
               </table>
             )
-            : <p className='demo-note'>No SEPTA stops within 500 m of this property.</p>}
+            : <p className='demo-note'>{loaded.stops ? 'No SEPTA stops within 500 m of this property.' : 'Loading…'}</p>}
           <SourceLink href={SOURCES.septa.href}>{SOURCES.septa.label}</SourceLink>
         </section>
       </div>

@@ -5,8 +5,9 @@ import { CircularProgress } from '@mui/material';
 import AddressSearch from '../components/AddressSearch';
 import StopSearch from '../components/StopSearch';
 import PropertyCard from '../components/PropertyCard';
+import Mural from '../components/Mural';
+import TopicIcon from '../components/TopicIcon';
 import { DATA_COVERAGE } from '../components/DataCoverage';
-import { SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
 import { formatCurrency, formatRouteType } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
 
@@ -17,40 +18,18 @@ const EXAMPLE_ADDRESSES = [
   { parcel_number: '886760975', label: '5400 Lindbergh Blvd' },
 ];
 
-// "What this checks" cards: icon paths are drawn on a 24x24 grid
-const CHECKS = [
-  {
-    theme: 'homes',
-    title: 'Value and building',
-    text: 'Assessed market value, year built, and property type from the Office of Property Assessment.',
-    icon: ['M3 11.5 12 4l9 7.5', 'M5.5 10v9.5h13V10', 'M10 19.5v-5h4v5'],
-  },
-  {
-    theme: 'violations',
-    title: 'Code violations',
-    text: 'Licenses & Inspections code violations recorded since January 2019, including those still listed as open.',
-    icon: ['M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M14 3v4h4', 'M12 11v4', 'M12 18h.01'],
-  },
-  {
-    theme: 'safety',
-    title: 'Crime nearby',
-    text: 'Police-reported crime from January 1 to October 16, 2026, within walking distance.',
-    icon: ['M12 3l7 3v5c0 4.6-2.9 8.3-7 10-4.1-1.7-7-5.4-7-10V6z', 'M9 12l2 2 4-4'],
-  },
-  {
-    theme: 'transit',
-    title: 'Transit access',
-    text: 'SEPTA stops within 500 m and the routes that serve them.',
-    icon: ['M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M5 11h14', 'M8 17v2.5', 'M16 17v2.5', 'M8.5 14h.01', 'M15.5 14h.01'],
-  },
+// Topic tiles on the home page: each links to its page and shows the size of the dataset behind it
+// (DATA_COVERAGE is in the same order: properties, violations, crime, transit)
+const TOPICS = [
+  { to: '/properties', theme: 'homes', title: 'Homes', text: 'Assessed value, year built and size from the Office of Property Assessment.' },
+  { to: '/violations', theme: 'violations', title: 'Code violations', text: 'Licenses & Inspections violations since 2019, including those still open.' },
+  { to: '/safety', theme: 'safety', title: 'Safety', text: 'Police-reported crime by type, citywide or around one address.' },
+  { to: '/transit', theme: 'transit', title: 'Transit', text: 'SEPTA stops within 500 m and every route that serves them.' },
 ];
-
-const LOOKUPS = [
-  { to: '/safety', theme: 'safety', title: 'Safety', text: 'Police reports by type, January 1 to October 16, 2026.' },
-  { to: '/violations', theme: 'violations', title: 'Code violations', text: 'Open L&I records at an address, and properties with many violations near transit.' },
-  { to: '/transit', theme: 'transit', title: 'Transit', text: 'Routes at a SEPTA stop, and routes that pass properties with high violation counts.' },
-  { to: '/compare', theme: 'compare', title: 'Compare', text: 'Two addresses side by side on value, violations, nearby crime, and transit.' },
-];
+const MODES = [['property', 'homes', 'Homes in a ZIP code'], ['safety', 'safety', 'Crime near an address'], ['transit', 'transit', 'Routes at a stop']];
+const DISTANCES = [['500', '500 m'], ['1000', '1 km'], ['2000', '2 km']];
+// Total number of rows across the four datasets, e.g. "1.45"
+const TOTAL_RECORDS = DATA_COVERAGE.reduce((sum, d) => sum + Number(d.detail.split(' ')[0].replace(/,/g, '')), 0);
 
 const getJson = (path) => fetch(`${API_URL}${path}`)
   .then(res => res.json().then(body => {
@@ -133,155 +112,141 @@ export default function HomePage() {
       : ['Route', 'Name', 'Type'];
 
   return (
-    <main id="top" className="home-page">
+    <main id="top" className="page home-page">
       {selectedParcel && <PropertyCard parcelNumber={selectedParcel} handleClose={() => setSelectedParcel(null)} />}
 
-      <section className="home-hero">
-        <img
-          className="home-hero-img"
-          src="/images/philadelphia-rowhouses.jpg"
-          alt="Brick rowhouses on the 1400 block of Christian Street in Philadelphia, in daylight"
-          width="1920"
-          height="921"
-        />
-        <div className="site-wrap home-hero-inner">
-          <div className="home-hero-copy">
-            <p className="eyebrow">Philadelphia open data, one address at a time</p>
-            <h1>Look up a <em>Philadelphia</em> property</h1>
-            <p className="lede">Enter an address to see the city’s assessed value, L&amp;I code-violation history, police-reported crime nearby, and SEPTA stops.</p>
+      <div className="bento">
+        <section className="tile tile-hero">
+          <p className="eyebrow">Philadelphia open data, one address at a time</p>
+          <h1>Look up <span className="word word-a">any</span> <span className="word word-b">Philadelphia</span> <span className="word word-c">address</span></h1>
+          <p className="lede">See the city’s assessed value, L&amp;I code-violation history, police-reported crime nearby, and SEPTA stops for one home.</p>
 
-            <form className="hero-search" onSubmit={openReport}>
-              <AddressSearch label="Address" value={heroHome} placeholder="e.g. 912 S 58th St"
-                onChange={(option) => { setHeroHome(option); if (option) navigate(`/properties/${encodeURIComponent(option.parcel_number)}`); }} />
-              <button className="button button-primary search-button" type="submit" disabled={!heroHome}>Open report</button>
-            </form>
-            <p className="example-links">
-              Try an example:
-              {EXAMPLE_ADDRESSES.map(ex => (
-                <Link key={ex.parcel_number} to={`/properties/${encodeURIComponent(ex.parcel_number)}`}>{ex.label}</Link>
-              ))}
-            </p>
-          </div>
-          <p className="hero-credit">
-            Brick rowhouses on the 1400 block of Christian Street, Philadelphia, December 2021. Photograph: Nolabob (cropped),{' '}
-            <a href="https://commons.wikimedia.org/wiki/File:Row_homes_on_Christian_Street.jpg" target="_blank" rel="noopener noreferrer">Wikimedia Commons, CC BY-SA 4.0</a>.
-          </p>
-        </div>
-      </section>
-
-      <div className="page home-body">
-        <section className="home-stats" aria-label="Data coverage">
-          {DATA_COVERAGE.map(d => {
-            const [count, ...unit] = d.detail.split(' ');
-            return (
-              <div className="stat" key={d.name} title={d.name === 'Transit' ? SEPTA_COVERAGE_DETAIL : undefined}>
-                <span className="stat-label">{d.name}</span>
-                <span className="stat-value">{count}<span className="stat-unit">{unit.join(' ')}</span></span>
-                <span className="stat-note">{d.coverage}</span>
-              </div>
-            );
-          })}
-        </section>
-
-        <section className="home-section" aria-labelledby="checks-title">
-          <div className="section-title">
-            <p className="eyebrow">In every report</p>
-            <h2 id="checks-title">What this checks</h2>
-          </div>
-          <div className="card-grid">
-            {CHECKS.map(c => (
-              <article className={`feature-card theme-${c.theme}`} key={c.title}>
-                <div className="feature-icon" aria-hidden="true">
-                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    {c.icon.map(d => <path key={d} d={d} />)}
-                  </svg>
-                </div>
-                <div className="feature-text">
-                  <h3>{c.title}</h3>
-                  <p>{c.text}</p>
-                </div>
-              </article>
+          <form className="hero-search" onSubmit={openReport}>
+            <AddressSearch label="Address" value={heroHome} placeholder="e.g. 912 S 58th St"
+              onChange={(option) => { setHeroHome(option); if (option) navigate(`/properties/${encodeURIComponent(option.parcel_number)}`); }} />
+            <button className="button button-primary search-button" type="submit" disabled={!heroHome}>Open report</button>
+          </form>
+          <p className="example-links">
+            Try an example:
+            {EXAMPLE_ADDRESSES.map(ex => (
+              <Link key={ex.parcel_number} to={`/properties/${encodeURIComponent(ex.parcel_number)}`}>{ex.label}</Link>
             ))}
-          </div>
+          </p>
         </section>
 
-        <section className="home-section" id="explore" aria-labelledby="explore-title">
+        <figure className="tile tile-photo">
+          <img
+            src="/images/philadelphia-rowhouses.jpg"
+            alt="Brick rowhouses on the 1400 block of Christian Street in Philadelphia, in daylight"
+            width="1920"
+            height="921"
+          />
+          <figcaption className="hero-credit">
+            Christian Street rowhouses, December 2021. Photograph: Nolabob (cropped),{' '}
+            <a href="https://commons.wikimedia.org/wiki/File:Row_homes_on_Christian_Street.jpg" target="_blank" rel="noopener noreferrer">Wikimedia Commons, CC BY-SA 4.0</a>.
+          </figcaption>
+        </figure>
+
+        <div className="tile tile-mural"><Mural seed="home" cols={4} rows={3} /></div>
+
+        <div className="tile tile-count">
+          <span className="count-value">{(TOTAL_RECORDS / 1e6).toFixed(2)}<small>M</small></span>
+          <span className="count-label">city records behind every search</span>
+        </div>
+
+        {TOPICS.map((t, i) => {
+          const [count, ...unit] = DATA_COVERAGE[i].detail.split(' ');
+          return (
+            <Link className={`tile tile-topic theme-${t.theme}`} to={t.to} key={t.to}>
+              <span className="topic-top">
+                <span className="topic-icon"><TopicIcon name={t.theme} size={26} /></span>
+                <span className="go" aria-hidden="true">→</span>
+              </span>
+              <span className="topic-count">{count}</span>
+              <span className="topic-unit">{unit.join(' ')}</span>
+              <h2>{t.title}</h2>
+              <p>{t.text}</p>
+              <span className="topic-coverage">{DATA_COVERAGE[i].coverage}</span>
+            </Link>
+          );
+        })}
+
+        <section className={`tile tile-explorer theme-${mode === 'property' ? 'homes' : mode}`} id="explore" aria-labelledby="explore-title">
           <div className="section-title">
             <p className="eyebrow">Quick search</p>
-            <h2 id="explore-title">Search by ZIP and price, crime near an address, or routes at a stop</h2>
+            <h2 id="explore-title">Three ways to browse</h2>
             <p>Prices are the city’s assessed market values, not listing prices or rents.</p>
           </div>
-          <div className={`explorer theme-${mode === 'property' ? 'homes' : mode}`}>
-            <div className="mode-tabs" role="tablist" aria-label="Search modes">
-              {[['property', 'Homes in a ZIP code'], ['safety', 'Crime near an address'], ['transit', 'Routes at a stop']].map(([m, label]) => (
-                <button key={m} className={`mode-tab${mode === m ? ' active' : ''}`} role="tab" aria-selected={mode === m} onClick={() => changeMode(m)}>{label}</button>
-              ))}
-            </div>
-
-            <form className="search-panel" onSubmit={search}>
-              {mode === 'property' && (
-                <div className="fields mode-fields">
-                  <label>ZIP code<input value={zip} onChange={e => setZip(e.target.value)} inputMode="numeric" maxLength={5} /></label>
-                  <label>Lowest assessed value ($)<input value={minValue} onChange={e => setMinValue(e.target.value)} inputMode="numeric" /></label>
-                  <label>Highest assessed value ($)<input value={maxValue} onChange={e => setMaxValue(e.target.value)} inputMode="numeric" /></label>
-                </div>
-              )}
-              {mode === 'safety' && (
-                <div className="fields mode-fields">
-                  <AddressSearch label="Address" value={home} onChange={setHome} />
-                  <label style={{ flex: '0 0 170px' }}>Distance
-                    <select value={radius} onChange={e => setRadius(e.target.value)}>
-                      <option value="500">Within 500 m</option><option value="1000">Within 1 km</option><option value="2000">Within 2 km</option>
-                    </select>
-                  </label>
-                </div>
-              )}
-              {mode === 'transit' && (
-                <div className="fields mode-fields">
-                  <StopSearch label="SEPTA stop or station" value={stop} onChange={setStop} />
-                </div>
-              )}
-              <button className="button button-primary search-button" type="submit" disabled={loading}>
-                {loading ? 'Searching…' : 'Search'}
+          <div className="mode-tabs" role="tablist" aria-label="Search modes">
+            {MODES.map(([m, icon, label]) => (
+              <button key={m} className={`mode-tab theme-${icon}${mode === m ? ' active' : ''}`} role="tab" aria-selected={mode === m} onClick={() => changeMode(m)}>
+                <TopicIcon name={icon} size={20} />{label}
               </button>
-            </form>
-
-            <div className="result-area" aria-live="polite">
-              <p className="result-topline">{title}</p>
-              {loading && <p className="demo-note"><CircularProgress size={16} /> Looking that up…</p>}
-              {error && <p className="error-note">{error}</p>}
-              {!loading && !error && cards.length > 0 && (
-                <table className="plain-table">
-                  <thead>
-                    <tr>{resultHeaders.map(h => <th key={h} scope="col">{h}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {cards.map(c => (
-                      <tr key={c.key} className={c.onClick ? 'clickable' : undefined} onClick={c.onClick}>
-                        {c.cells.map((cell, i) => <td key={i} className={i === c.cells.length - 1 ? 'tabular' : undefined}>{cell}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="home-section" aria-labelledby="more-title">
-          <div className="section-title">
-            <p className="eyebrow">Beyond one address</p>
-            <h2 id="more-title">More lookups</h2>
-          </div>
-          <div className="card-grid">
-            {LOOKUPS.map(l => (
-              <Link className={`link-card theme-${l.theme}`} to={l.to} key={l.to}>
-                <h3>{l.title}<span className="arrow" aria-hidden="true">→</span></h3>
-                <p>{l.text}</p>
-              </Link>
             ))}
           </div>
+
+          <form className="search-panel" onSubmit={search}>
+            {mode === 'property' && (
+              <div className="fields mode-fields">
+                <label>ZIP code<input value={zip} onChange={e => setZip(e.target.value)} inputMode="numeric" maxLength={5} /></label>
+                <label>Lowest assessed value ($)<input value={minValue} onChange={e => setMinValue(e.target.value)} inputMode="numeric" /></label>
+                <label>Highest assessed value ($)<input value={maxValue} onChange={e => setMaxValue(e.target.value)} inputMode="numeric" /></label>
+              </div>
+            )}
+            {mode === 'safety' && (
+              <div className="fields mode-fields">
+                <AddressSearch label="Address" value={home} onChange={setHome} />
+                <div className="chip-field">
+                  <span id="home-distance">Distance</span>
+                  <div className="chips" role="radiogroup" aria-labelledby="home-distance">
+                    {DISTANCES.map(([value, label]) => (
+                      <button key={value} type="button" role="radio" aria-checked={radius === value}
+                        className={`chip${radius === value ? ' active' : ''}`} onClick={() => setRadius(value)}>{label}</button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+            {mode === 'transit' && (
+              <div className="fields mode-fields">
+                <StopSearch label="SEPTA stop or station" value={stop} onChange={setStop} />
+              </div>
+            )}
+            <button className="button button-primary search-button" type="submit" disabled={loading}>
+              {loading ? 'Searching…' : 'Search'}
+            </button>
+          </form>
+
+          <div className="result-area" aria-live="polite">
+            <p className="result-topline">{title}</p>
+            {loading && <p className="demo-note"><CircularProgress size={16} /> Looking that up…</p>}
+            {error && <p className="error-note">{error}</p>}
+            {!loading && !error && cards.length > 0 && (
+              <table className="plain-table">
+                <thead>
+                  <tr>{resultHeaders.map(h => <th key={h} scope="col">{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {cards.map(c => (
+                    <tr key={c.key} className={c.onClick ? 'clickable' : undefined} onClick={c.onClick}>
+                      {c.cells.map((cell, i) => <td key={i} className={i === c.cells.length - 1 ? 'tabular' : undefined}>{cell}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </section>
+
+        <Link className="tile tile-compare theme-compare" to="/compare">
+          <Mural seed="compare-tile" cols={4} rows={2} />
+          <span className="compare-copy">
+            <span className="eyebrow">Compare</span>
+            <h2>Two homes, side by side</h2>
+            <p>Value, violations, nearby crime and transit in one table.</p>
+            <span className="go" aria-hidden="true">→</span>
+          </span>
+        </Link>
       </div>
     </main>
   );

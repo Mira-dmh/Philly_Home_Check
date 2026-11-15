@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import Mural from '../components/Mural';
+import PosterStat from '../components/PosterStat';
 import AddressSearch from '../components/AddressSearch';
 import LazyTable from '../components/LazyTable';
 import StopSearch from '../components/StopSearch';
@@ -21,19 +23,22 @@ export default function TransitPage() {
   const [stop, setStop] = useState(linkedStopId ? null : EXAMPLE_STOP);
   const [stopId, setStopId] = useState(linkedStopId ?? EXAMPLE_STOP.stop_id);
   const [routeData, setRouteData] = useState([]);
+  const [routesLoading, setRoutesLoading] = useState(true);
   const [home, setHome] = useState(null);
   const [nearbyStops, setNearbyStops] = useState(null);
 
   // Q8 runs whenever the chosen stop changes
   useEffect(() => {
     if (!stopId) return;
+    setRoutesLoading(true);
     fetch(`${API_URL}/stop_routes/${encodeURIComponent(stopId)}`)
       .then(res => res.json())
       .then(resJson => setRouteData(resJson))
       .catch(err => {
         console.error(err);
         alert('Unable to load routes. Please try again.');
-      });
+      })
+      .finally(() => setRoutesLoading(false));
   }, [stopId]);
 
   useEffect(() => {
@@ -67,6 +72,8 @@ export default function TransitPage() {
   return (
     <main className='page theme-transit'>
       <div className='section-heading'>
+        <Mural seed='transit' cols={4} rows={3} className='poster-mural' />
+        <PosterStat dataset={3} />
         <div>
           <p className='eyebrow'>Transit</p>
           <h2>SEPTA stops and routes</h2>
@@ -103,7 +110,7 @@ export default function TransitPage() {
                   ))}
                 </div>
               </>
-            : <p className='demo-note'>No routes are listed for {stopName}.</p>}
+            : <p className='demo-note'>{routesLoading ? 'Loading routes…' : `No routes are listed for ${stopName}.`}</p>}
         </div>
       </section>
 
@@ -120,6 +127,7 @@ export default function TransitPage() {
             <AddressSearch label='Address' value={home} onChange={chooseHome} />
           </div>
         </form>
+        {home && !nearbyStops && <p className='demo-note'>Finding stops nearby…</p>}
         {nearbyStops && (
           <div className='result-area'>
             {nearbyStops.length
