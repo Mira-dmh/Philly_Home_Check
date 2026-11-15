@@ -8,9 +8,9 @@ import PropertyMap from '../components/PropertyMap';
 import SourceLink from '../components/SourceLink';
 import { formatCurrency, formatDate, formatDistance, formatNumber, formatOpaAccount, getPropertyCoords } from '../helpers/formatter';
 import { SOURCES } from '../helpers/sources';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
-const api = `http://${config.server_host}:${config.server_port}`;
+const api = API_URL;
 
 const COMPARISON_LABELS = {
   'Above Average': 'Slower than city',

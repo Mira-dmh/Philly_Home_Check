@@ -1,6 +1,6 @@
 const { Pool } = require('pg');
 const { drizzle } = require('drizzle-orm/node-postgres');
-const config = require('./config.json');
+const config = require('./config');
 const { properties } = require('./schema');
 const { and, between, eq, sql } = require('drizzle-orm');
 

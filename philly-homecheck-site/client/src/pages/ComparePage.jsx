@@ -4,9 +4,9 @@ import { CircularProgress, Table, TableBody, TableCell, TableContainer, TableHea
 
 import AddressSearch from '../components/AddressSearch';
 import { formatCurrency, formatDate, formatNumber } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
-const api = `http://${config.server_host}:${config.server_port}`;
+const api = API_URL;
 
 // 0 bedrooms / bathrooms in the OPA data means "not recorded", not a studio
 const countOrMissing = (v) => (v === null || v === undefined || Number(v) === 0 ? null : Number(v));

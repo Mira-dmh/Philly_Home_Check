@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Autocomplete, CircularProgress, TextField } from '@mui/material';
 
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
 // Address autocomplete used wherever the user picks a property. Users don't know OPA parcel numbers,
 // so they type part of an address; the auxiliary route GET /search_properties returns matching
@@ -22,7 +22,7 @@ export default function AddressSearch({ label, value, onChange, placeholder }) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
-      fetch(`http://${config.server_host}:${config.server_port}/search_properties?address=${encodeURIComponent(text)}`,
+      fetch(`${API_URL}/search_properties?address=${encodeURIComponent(text)}`,
         { signal: controller.signal })
         .then(res => res.json())
         .then(resJson => setOptions(Array.isArray(resJson) ? resJson : []))

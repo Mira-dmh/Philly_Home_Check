@@ -5,7 +5,7 @@ import AddressSearch from '../components/AddressSearch';
 import LazyTable from '../components/LazyTable';
 import StopSearch from '../components/StopSearch';
 import { formatNumber, formatRouteType } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
@@ -27,7 +27,7 @@ export default function TransitPage() {
   // Q8 runs whenever the chosen stop changes
   useEffect(() => {
     if (!stopId) return;
-    fetch(`http://${config.server_host}:${config.server_port}/stop_routes/${encodeURIComponent(stopId)}`)
+    fetch(`${API_URL}/stop_routes/${encodeURIComponent(stopId)}`)
       .then(res => res.json())
       .then(resJson => setRouteData(resJson))
       .catch(err => {
@@ -49,7 +49,7 @@ export default function TransitPage() {
     setHome(option);
     setNearbyStops(null);
     if (!option) return;
-    fetch(`http://${config.server_host}:${config.server_port}/nearby_stops/${encodeURIComponent(option.parcel_number)}?radius_meters=500&limit=12`)
+    fetch(`${API_URL}/nearby_stops/${encodeURIComponent(option.parcel_number)}?radius_meters=500&limit=12`)
       .then(res => res.json())
       .then(resJson => setNearbyStops(resJson));
   };
@@ -146,7 +146,7 @@ export default function TransitPage() {
           </div>
         </div>
         <div className='result-area'>
-          <LazyTable route={`http://${config.server_host}:${config.server_port}/high_violation_routes`} columns={columns}
+          <LazyTable route={`${API_URL}/high_violation_routes`} columns={columns}
             defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
           <SourceLink href={SOURCES.septa.href}>{SOURCES.septa.label}</SourceLink>
         </div>

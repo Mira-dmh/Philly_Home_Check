@@ -15,6 +15,14 @@ afterAll(async () => {
   await pool.end();
 });
 
+test('GET /health', async () => {
+  await supertest(app).get('/health')
+    .expect(200)
+    .then((res) => {
+      expect(res.body).toStrictEqual({ status: 'ok' });
+    });
+});
+
 test('GET /property/33185300', async () => {
   await supertest(app).get('/property/33185300')
     .expect(200)

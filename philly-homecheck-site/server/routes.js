@@ -1,5 +1,5 @@
 const { Pool, types } = require('pg');
-const config = require('./config.json');
+const config = require('./config');
 
 // Override the default parsing for BIGINT (PostgreSQL type ID 20) so COUNT(*) comes back as a number
 types.setTypeParser(20, val => parseInt(val, 10)); // DO NOT DELETE THIS (same as HW4)
@@ -7,8 +7,8 @@ types.setTypeParser(20, val => parseInt(val, 10)); // DO NOT DELETE THIS (same a
 // bathrooms and the ROUND(...) results come back as JSON numbers.
 types.setTypeParser(1700, val => parseFloat(val));
 
-// Create PostgreSQL connection using database credentials provided in config.json
-// (config.json is gitignored; create it as shown in philly-homecheck-site/README.md)
+// Create PostgreSQL connection using the database credentials from config.js, which reads
+// config.json locally (gitignored, see philly-homecheck-site/README.md) or environment variables when deployed
 const connection = new Pool({
   host: config.rds_host,
   user: config.rds_user,

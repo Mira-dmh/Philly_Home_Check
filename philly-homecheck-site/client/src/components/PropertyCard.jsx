@@ -4,7 +4,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recha
 import { NavLink } from 'react-router-dom';
 
 import { formatCurrency, formatOpaAccount } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
 // PropertyCard is a modal (like SongCard in HW4). Whether it is open is handled by the parent
 // component, since it depends on the state (selectedParcel) of the parent.
@@ -14,11 +14,11 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
   const [violationData, setViolationData] = useState([]);
 
   useEffect(() => {
-    fetch(`http://${config.server_host}:${config.server_port}/property/${encodeURIComponent(parcelNumber)}`)
+    fetch(`${API_URL}/property/${encodeURIComponent(parcelNumber)}`)
       .then(res => res.json())
       .then(resJson => setPropertyData(resJson));
 
-    fetch(`http://${config.server_host}:${config.server_port}/property_violations/${encodeURIComponent(formatOpaAccount(parcelNumber))}`)
+    fetch(`${API_URL}/property_violations/${encodeURIComponent(formatOpaAccount(parcelNumber))}`)
       .then(res => res.json())
       .then(resJson => setViolationData(resJson));
   }, [parcelNumber]);

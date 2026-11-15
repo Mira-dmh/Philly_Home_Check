@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Toolti
 
 import AddressSearch from '../components/AddressSearch';
 import { formatNumber } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
@@ -21,7 +21,7 @@ export default function SafetyPage() {
   const [home, setHome] = useState(EXAMPLE_HOME);
 
   const search = (date) => {
-    fetch(`http://${config.server_host}:${config.server_port}/incident_categories?start_date=${encodeURIComponent(date)}`)
+    fetch(`${API_URL}/incident_categories?start_date=${encodeURIComponent(date)}`)
       .then(res => {
         if (!res.ok) {
           throw new Error('Search request failed');

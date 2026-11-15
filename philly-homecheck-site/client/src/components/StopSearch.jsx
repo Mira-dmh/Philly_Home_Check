@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Autocomplete, CircularProgress, TextField } from '@mui/material';
 
 import { formatRouteType } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
 // SEPTA stop autocomplete. Users don't know GTFS stop IDs, so they type part of a stop or station
 // name; the auxiliary route GET /search_stops returns matching stops (with the routes serving them,
@@ -21,7 +21,7 @@ export default function StopSearch({ label, value, onChange, placeholder }) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
-      fetch(`http://${config.server_host}:${config.server_port}/search_stops?name=${encodeURIComponent(text)}`,
+      fetch(`${API_URL}/search_stops?name=${encodeURIComponent(text)}`,
         { signal: controller.signal })
         .then(res => res.json())
         .then(resJson => setOptions(Array.isArray(resJson) ? resJson : []))

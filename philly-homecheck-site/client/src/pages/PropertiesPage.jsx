@@ -6,7 +6,7 @@ import AddressSearch from '../components/AddressSearch';
 import LazyTable from '../components/LazyTable';
 import PropertyCard from '../components/PropertyCard';
 import { formatCurrency } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
 // Look up one home by address (auxiliary /search_properties -> property report, which runs Q1)
 // and browse homes by ZIP code + assessed value range (Q2, lazily paginated)
@@ -18,11 +18,11 @@ export default function PropertiesPage() {
   const [zip, setZip] = useState('19104');
   const [minValue, setMinValue] = useState('150000');
   const [maxValue, setMaxValue] = useState('700000');
-  const [route, setRoute] = useState(`http://${config.server_host}:${config.server_port}/properties?zip_code=19104&min_value=150000&max_value=700000`);
+  const [route, setRoute] = useState(`${API_URL}/properties?zip_code=19104&min_value=150000&max_value=700000`);
 
   const search = (e) => {
     e.preventDefault();
-    setRoute(`http://${config.server_host}:${config.server_port}/properties?zip_code=${encodeURIComponent(zip)}` +
+    setRoute(`${API_URL}/properties?zip_code=${encodeURIComponent(zip)}` +
       `&min_value=${encodeURIComponent(minValue)}&max_value=${encodeURIComponent(maxValue)}`);
   };
 

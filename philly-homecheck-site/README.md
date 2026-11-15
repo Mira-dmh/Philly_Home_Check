@@ -7,6 +7,7 @@ PostgreSQL (PostGIS) database on AWS RDS, and a React (Vite) + MUI + recharts cl
 server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
+  config.js             reads config.json, or environment variables on a deployed server (see Deployment)
   package.json / package-lock.json
   routes.js             route handlers: the 11 SQL queries (Q1–Q11) + 3 auxiliary search routes, all values passed as $1..$n placeholders
   queries/q11_compare_properties.sql  commented copy of Q11 (compare two homes); a test checks it matches routes.js
@@ -25,7 +26,7 @@ client/
                  AddressSearch.jsx (address autocomplete), StopSearch.jsx (SEPTA stop autocomplete), DataCoverage.jsx (footer)
     pages/       HomePage.jsx, PropertiesPage.jsx, PropertyInfoPage.jsx, SafetyPage.jsx, ViolationsPage.jsx, TransitPage.jsx,
                  ComparePage.jsx (compare two homes, /compare)
-    helpers/     formatter.js
+    helpers/     formatter.js, api.js (base URL of the API: VITE_API_URL when deployed, config.json locally)
 ```
 
 ## Setup (after cloning / pulling)
@@ -104,6 +105,35 @@ npm test        # stop the running server first; tests hit the live database
 | `EADDRINUSE` on 8080 or 3000 | Something is already using the port: `lsof -ti:8080,3000 \| xargs kill`. |
 | Vite errors about the Node version | Upgrade Node (step 1). |
 | Q7 / Q9 pages take ~20 s the first time | Normal; results are cached for 10 minutes after the first load. |
+
+## Deployment
+
+The repo is set up to run as two services: the Express API and the static React build. `render.yaml`
+at the repo root describes both for [Render](https://render.com), but any host works as long as the
+settings below are provided.
+
+| Service | Folder | Build | Start / publish | Settings |
+|---------|--------|-------|-----------------|----------|
+| API | `philly-homecheck-site/server` | `npm ci --omit=dev` | `node server.js` | environment variables `RDS_HOST`, `RDS_PORT`, `RDS_USER`, `RDS_PASSWORD`, `RDS_DB` (these replace `config.json`); the host sets `PORT` |
+| Website | `philly-homecheck-site/client` | `npm ci && npm run build` | publish `dist/` | `VITE_API_URL` = public URL of the API, set **before** building |
+
+Steps on Render:
+
+1. New > Blueprint, pick this GitHub repo. Render reads `render.yaml` and asks for `RDS_USER`,
+   `RDS_PASSWORD` and `VITE_API_URL`. Enter the database user and password; for `VITE_API_URL` enter
+   the API address Render shows for `philly-homecheck-api` (`https://<name>.onrender.com`, no trailing slash).
+2. Allow the API to reach the database: in the AWS console, add the outbound IP addresses Render lists
+   for the API service (service page > Connect > Outbound) to the RDS security group as inbound
+   PostgreSQL rules (TCP 5432). Without this every query times out.
+3. Check `https://<api>.onrender.com/health` returns `{"status":"ok"}` and
+   `https://<api>.onrender.com/search_stops?name=suburban` returns stops, then open the website URL.
+4. If `VITE_API_URL` changes, redeploy the website so it is rebuilt with the new address.
+
+Notes: the website must be served over the same scheme as the API (both `https`). On the free plan the
+API sleeps after 15 minutes without traffic and the first request then takes up to a minute, so open
+the site shortly before a demo. Every page URL has to fall back to `index.html` (the `routes` rewrite in
+`render.yaml`); on another host configure the same single-page-app fallback. `GET /health` does not
+query the database.
 
 ## API routes
 

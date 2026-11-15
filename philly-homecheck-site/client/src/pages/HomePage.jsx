@@ -8,7 +8,7 @@ import PropertyCard from '../components/PropertyCard';
 import { DATA_COVERAGE } from '../components/DataCoverage';
 import { SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
 import { formatCurrency, formatRouteType } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 
 const EXAMPLE_HOME = { parcel_number: '33185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
@@ -52,7 +52,7 @@ const LOOKUPS = [
   { to: '/compare', theme: 'compare', title: 'Compare', text: 'Two addresses side by side on value, violations, nearby crime, and transit.' },
 ];
 
-const getJson = (path) => fetch(`http://${config.server_host}:${config.server_port}${path}`)
+const getJson = (path) => fetch(`${API_URL}${path}`)
   .then(res => res.json().then(body => {
     if (!res.ok) throw new Error(body?.error ?? `Request failed (${res.status})`);
     return body;

@@ -7,7 +7,7 @@ import AddressSearch from '../components/AddressSearch';
 import LazyTable from '../components/LazyTable';
 import PropertyCard from '../components/PropertyCard';
 import { formatDate, formatNumber } from '../helpers/formatter';
-import config from '../config.json';
+import { API_URL } from '../helpers/api';
 import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
@@ -24,7 +24,7 @@ export default function ViolationsPage() {
 
   const search = (option) => {
     if (!option) return;
-    fetch(`http://${config.server_host}:${config.server_port}/open_violations?address=${encodeURIComponent(option.address_normalized)}`)
+    fetch(`${API_URL}/open_violations?address=${encodeURIComponent(option.address_normalized)}`)
       .then(res => {
         if (!res.ok) {
           throw new Error('Search request failed');
@@ -111,7 +111,7 @@ export default function ViolationsPage() {
           </div>
         </div>
         <div className='result-area'>
-          <LazyTable route={`http://${config.server_host}:${config.server_port}/high_violation_properties`} columns={transitColumns}
+          <LazyTable route={`${API_URL}/high_violation_properties`} columns={transitColumns}
             defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </div>
