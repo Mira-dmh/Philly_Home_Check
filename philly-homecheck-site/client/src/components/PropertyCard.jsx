@@ -77,15 +77,15 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
           ? (
             <ResponsiveContainer height={Math.max(120, violationData.length * 40)}>
               <BarChart data={violationData} layout='vertical' margin={{ left: 40 }}>
-                <XAxis type='number' allowDecimals={false} />
-                <YAxis type='category' dataKey='category' width={160} />
-                <Tooltip />
-                <Bar dataKey='violation_count' name='Violations' fill='#17283B' />
+                <XAxis type='number' allowDecimals={false} stroke='#17171c' fontSize={12} />
+                <YAxis type='category' dataKey='category' width={160} stroke='#17171c' fontSize={12} />
+                <Tooltip cursor={{ fill: '#fff2cc' }} />
+                <Bar dataKey='violation_count' name='Violations' fill='#f6bb1f' stroke='#17171c' strokeWidth={1.5} radius={[0, 5, 5, 0]} barSize={22} />
               </BarChart>
             </ResponsiveContainer>
           )
           : <p className='demo-note'>No code violations recorded since 2019.</p>}
-        <Box style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+        <Box className='modal-actions'>
           <NavLink className='button button-primary' to={`/properties/${encodeURIComponent(parcelNumber)}`} onClick={handleClose}>Full report</NavLink>
           <Button onClick={handleClose}>Close</Button>
         </Box>

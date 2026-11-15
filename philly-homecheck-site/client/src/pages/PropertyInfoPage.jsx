@@ -93,7 +93,7 @@ export default function PropertyInfoPage() {
   ];
 
   return (
-    <main className='page report-page'>
+    <main className='page report-page theme-homes'>
       <header className='report-head'>
         <p className='kicker'>Property report</p>
         <h1>{address}</h1>
@@ -161,7 +161,7 @@ export default function PropertyInfoPage() {
       </aside>
 
       <div className='report-rest'>
-        <section className='report-section'>
+        <section className='report-section theme-violations'>
           <h2>Open violations</h2>
           <p className='query-description'>Problems Licenses &amp; Inspections still lists as open, by type, with the oldest recorded date.</p>
           {openViolationData.length
@@ -193,7 +193,7 @@ export default function PropertyInfoPage() {
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </section>
 
-        <section className='report-section'>
+        <section className='report-section theme-violations'>
           <h2>Code violations since 2019, by type</h2>
           <p className='query-description'>Licenses &amp; Inspections violations at this address since January 2019.</p>
           {violationData.length
@@ -215,11 +215,11 @@ export default function PropertyInfoPage() {
                 <div className='chart'>
                   <ResponsiveContainer width='100%' height={Math.max(120, violationData.length * 42)}>
                     <BarChart data={violationData} layout='vertical' margin={{ left: 16, right: 8, top: 8, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray='3 3' stroke='#c8c8c8' />
-                      <XAxis type='number' allowDecimals={false} stroke='#4d4d4d' fontSize={12} />
-                      <YAxis type='category' dataKey='category' width={150} stroke='#4d4d4d' fontSize={12} />
-                      <Tooltip />
-                      <Bar dataKey='violation_count' name='Violations' fill='#1a1a1a' />
+                      <CartesianGrid strokeDasharray='3 3' stroke='#e4dfd3' horizontal={false} />
+                      <XAxis type='number' allowDecimals={false} stroke='#17171c' fontSize={12} />
+                      <YAxis type='category' dataKey='category' width={150} stroke='#17171c' fontSize={12} />
+                      <Tooltip cursor={{ fill: '#fff2cc' }} />
+                      <Bar dataKey='violation_count' name='Violations' fill='#f6bb1f' stroke='#17171c' strokeWidth={1.5} radius={[0, 5, 5, 0]} barSize={22} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -229,7 +229,7 @@ export default function PropertyInfoPage() {
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </section>
 
-        <section className='report-section'>
+        <section className='report-section theme-violations'>
           <h2>How fast problems were resolved</h2>
           <p className='query-description'>Average days from a violation to its resolution at this property, compared with the citywide average for the same type.</p>
           {resolutionData.length
@@ -263,7 +263,7 @@ export default function PropertyInfoPage() {
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </section>
 
-        <section className='report-section'>
+        <section className='report-section theme-safety'>
           <h2>Crime reported nearby</h2>
           <p className='query-description'>Police-reported incidents in 2026 (through Oct 16) around this address, most common types first.</p>
           <div className='search-panel compact-panel'>
@@ -294,7 +294,7 @@ export default function PropertyInfoPage() {
           <SourceLink href={SOURCES.crime.href}>{SOURCES.crime.label}</SourceLink>
         </section>
 
-        <section className='report-section'>
+        <section className='report-section theme-transit'>
           <h2>SEPTA stops near this home</h2>
           <p className='query-description'>Stops within 500 m, nearest first. Choose a stop to see every route that serves it.</p>
           {stopData.length

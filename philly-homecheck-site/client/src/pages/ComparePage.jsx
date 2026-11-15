@@ -170,7 +170,7 @@ export default function ComparePage() {
   );
 
   return (
-    <main className='page'>
+    <main className='page theme-compare'>
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Compare homes</p>

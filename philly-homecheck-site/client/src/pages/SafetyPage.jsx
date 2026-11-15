@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DataGrid } from '@mui/x-data-grid';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import AddressSearch from '../components/AddressSearch';
 import { formatNumber } from '../helpers/formatter';
@@ -9,7 +9,7 @@ import config from '../config.json';
 import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
-const COLORS = ['#17283B', '#A33E33', '#8A7A5C', '#4E6A62', '#5C6570'];
+const COLORS = ['#2456c9', '#f6bb1f', '#cf4129', '#12806a', '#7a3fa5'];
 const EXAMPLE_HOME = { parcel_number: '33185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
 
 // Q4 (crime types by year, starting from a date) and a shortcut to the property report (Q6) for an address
@@ -57,7 +57,7 @@ export default function SafetyPage() {
   ];
 
   return (
-    <main className='page'>
+    <main className='page theme-safety'>
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Safety</p>
@@ -102,12 +102,17 @@ export default function SafetyPage() {
               <p className='chart-title'>Top {chartData.length} types of crime</p>
               <ResponsiveContainer width='100%' height={chartData.length * 44 + 60}>
                 <BarChart data={chartData} layout='vertical' margin={{ left: 60 }}>
-                  <CartesianGrid strokeDasharray='3 3' />
-                  <XAxis type='number' tickFormatter={formatNumber} />
-                  <YAxis type='category' dataKey='category' width={200} />
-                  <Tooltip formatter={formatNumber} />
-                  <Legend />
-                  {years.map((y, i) => <Bar key={y} dataKey={y} name={String(y)} fill={COLORS[i % COLORS.length]} />)}
+                  <CartesianGrid strokeDasharray='3 3' stroke='#e4dfd3' horizontal={false} />
+                  <XAxis type='number' tickFormatter={formatNumber} stroke='#17171c' fontSize={12} />
+                  <YAxis type='category' dataKey='category' width={200} stroke='#17171c' fontSize={12} />
+                  <Tooltip formatter={formatNumber} cursor={{ fill: '#e1e9fc' }} />
+                  {years.length > 1 && <Legend />}
+                  {years.map((y, i) => (
+                    <Bar key={y} dataKey={y} name={String(y)} fill={COLORS[i % COLORS.length]} stroke='#17171c' strokeWidth={1.5} radius={[0, 5, 5, 0]}>
+                      {/* with a single year, give every crime type its own color */}
+                      {years.length === 1 && chartData.map((entry, j) => <Cell key={entry.category} fill={COLORS[j % COLORS.length]} />)}
+                    </Bar>
+                  ))}
                 </BarChart>
               </ResponsiveContainer>
             </div>

@@ -63,7 +63,7 @@ export default function ViolationsPage() {
   ];
 
   return (
-    <main className='page'>
+    <main className='page theme-violations'>
       {selectedParcel && <PropertyCard parcelNumber={selectedParcel} handleClose={() => setSelectedParcel(null)} />}
       <div className='section-heading'>
         <div>

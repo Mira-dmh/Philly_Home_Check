@@ -12,83 +12,113 @@ import ViolationsPage from './pages/ViolationsPage';
 import TransitPage from './pages/TransitPage';
 import ComparePage from './pages/ComparePage';
 
-const ink = '#1a1a1a';
+const ink = '#17171c';
 const paper = '#ffffff';
-const brick = '#A33E33';
-const line = '#c8c8c8';
-const muted = '#4d4d4d';
-const stripe = '#f4f4f4';
+const page = '#fbf8f1';
+const blue = '#2456c9';
+const line = '#e4dfd3';
+const muted = '#57565c';
 const sans = '"Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
-const serif = '"Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif';
+const display = '"Archivo", "Public Sans", system-ui, sans-serif';
+
+// Small uppercase column headers shared by the MUI tables and the data grid.
+// --theme-soft is the light tint of the topic color set by the .theme-* classes in styles.css.
+const columnHeader = {
+  fontSize: '0.72rem',
+  fontWeight: 800,
+  letterSpacing: '0.07em',
+  textTransform: 'uppercase',
+  color: ink,
+  backgroundColor: 'var(--theme-soft)',
+};
 
 export const theme = createTheme({
   palette: {
-    primary: { main: brick, contrastText: '#ffffff' },
+    primary: { main: blue, contrastText: '#ffffff' },
     secondary: { main: ink },
-    background: { default: paper, paper },
+    background: { default: page, paper },
     text: { primary: ink, secondary: muted },
     divider: line,
   },
-  shape: { borderRadius: 0 },
+  shape: { borderRadius: 8 },
   typography: {
     fontFamily: sans,
     fontFeatureSettings: '"tnum"',
-    h1: { fontFamily: serif, fontWeight: 700, fontSize: '1.85rem', letterSpacing: 0, lineHeight: 1.2 },
-    h2: { fontFamily: sans, fontWeight: 700, fontSize: '1.15rem', letterSpacing: 0, lineHeight: 1.3 },
-    h3: { fontFamily: sans, fontWeight: 600, fontSize: '1rem', letterSpacing: 0 },
-    button: { textTransform: 'none', fontWeight: 600, fontFamily: sans },
+    h1: { fontFamily: display, fontWeight: 800, fontSize: '1.85rem', letterSpacing: 0, lineHeight: 1.2 },
+    h2: { fontFamily: display, fontWeight: 800, fontSize: '1.15rem', letterSpacing: 0, lineHeight: 1.3 },
+    h3: { fontFamily: sans, fontWeight: 700, fontSize: '1rem', letterSpacing: 0 },
+    button: { textTransform: 'none', fontWeight: 700, fontFamily: sans },
   },
   components: {
     MuiCssBaseline: {
       styleOverrides: {
-        body: { backgroundColor: paper, color: ink },
+        body: { backgroundColor: page, color: ink },
       },
     },
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
           backgroundColor: paper,
-          borderRadius: 0,
+          borderRadius: 8,
           fontFamily: sans,
-          '& .MuiOutlinedInput-notchedOutline': { borderColor: line },
+          fontWeight: 500,
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: ink, borderWidth: 2, transition: 'box-shadow 0.1s ease' },
           '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: ink },
-          '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: ink, borderWidth: 1 },
+          '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+            borderColor: ink,
+            borderWidth: 2,
+            boxShadow: '3px 3px 0 var(--theme)',
+          },
         },
+      },
+    },
+    MuiAutocomplete: {
+      styleOverrides: {
+        // 48px tall, the same height as the plain inputs and buttons (--control-h in styles.css)
+        inputRoot: { paddingTop: 5, paddingBottom: 5 },
+        paper: {
+          marginTop: 6,
+          border: `2px solid ${ink}`,
+          borderRadius: 8,
+          boxShadow: `5px 5px 0 ${ink}`,
+        },
+        option: { paddingTop: 8, paddingBottom: 8 },
       },
     },
     MuiTableCell: {
       styleOverrides: {
         root: {
           fontFamily: sans,
+          fontSize: '0.95rem',
           fontVariantNumeric: 'tabular-nums',
           borderColor: line,
           color: ink,
-          padding: '8px 10px',
+          padding: '11px 14px',
         },
-        head: {
-          fontSize: '0.82rem',
-          fontWeight: 700,
-          color: ink,
-          backgroundColor: stripe,
-        },
+        head: { ...columnHeader, borderBottom: `2px solid ${ink}` },
+        footer: { borderBottom: 0 },
+      },
+    },
+    MuiTableRow: {
+      styleOverrides: {
+        root: { '&.MuiTableRow-hover:hover': { backgroundColor: page } },
       },
     },
     MuiDataGrid: {
       styleOverrides: {
         root: {
-          border: `1px solid ${line}`,
-          borderRadius: 0,
+          border: `2px solid ${ink}`,
+          borderRadius: 8,
           backgroundColor: paper,
           fontFamily: sans,
           fontVariantNumeric: 'tabular-nums',
           color: ink,
-          '& .MuiDataGrid-columnHeaders': {
-            backgroundColor: stripe,
-            fontSize: '0.82rem',
-            fontWeight: 700,
-            color: ink,
-          },
+          '& .MuiDataGrid-columnHeaders': { ...columnHeader, borderBottom: `2px solid ${ink}` },
+          '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 800 },
+          '& .MuiDataGrid-columnSeparator': { display: 'none' },
           '& .MuiDataGrid-cell': { borderColor: line },
+          '& .MuiDataGrid-cell:focus, & .MuiDataGrid-columnHeader:focus': { outline: 'none' },
+          '& .MuiDataGrid-row:hover': { backgroundColor: page },
           '& .MuiDataGrid-footerContainer': { borderColor: line },
         },
       },

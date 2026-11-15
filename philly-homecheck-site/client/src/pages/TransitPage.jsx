@@ -65,7 +65,7 @@ export default function TransitPage() {
   ];
 
   return (
-    <main className='page'>
+    <main className='page theme-transit'>
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Transit</p>
@@ -92,13 +92,13 @@ export default function TransitPage() {
             ? <>
                 <p className='chart-title'>{routeData.length} route{routeData.length > 1 ? 's' : ''} at {stopName}</p>
                 <div className='result-grid'>
-                  {routeData.map((route, i) => (
-                    <article key={`${route.short_name}-${route.long_name}`} className='property-result'>
-                      <div className={`result-accent ${['teal', 'amber', 'coral'][i % 3]}`}></div>
-                      <p className='result-type'>{formatRouteType(route.route_type).toUpperCase()}</p>
-                      <h3>Route {route.short_name ?? '—'}</h3>
-                      <p className='result-meta'>{route.long_name}</p>
-                      <div className='result-bottom'><strong>{formatRouteType(route.route_type)}</strong><span>{route.stop_name}</span></div>
+                  {routeData.map(route => (
+                    <article key={`${route.short_name}-${route.long_name}`} className={`property-result rt-${route.route_type}`}>
+                      <span className='route-bullet' aria-label={`Route ${route.short_name ?? ''}`}>{route.short_name ?? '—'}</span>
+                      <div>
+                        <h3>{route.long_name}</h3>
+                        <p className='result-meta'>{formatRouteType(route.route_type)}</p>
+                      </div>
                     </article>
                   ))}
                 </div>

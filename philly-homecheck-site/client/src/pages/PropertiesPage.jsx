@@ -45,7 +45,7 @@ export default function PropertiesPage() {
   ];
 
   return (
-    <main className='page'>
+    <main className='page theme-homes'>
       {selectedParcel && <PropertyCard parcelNumber={selectedParcel} handleClose={() => setSelectedParcel(null)} />}
       <div className='section-heading'>
         <div>
