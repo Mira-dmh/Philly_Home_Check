@@ -3,6 +3,9 @@
 Same structure as the HW4 (WebDB) starter code: a Node.js/Express API in `server/` backed by the
 PostgreSQL (PostGIS) database on AWS RDS, and a React (Vite) + MUI + recharts client in `client/`.
 
+There are two versions of the website, both using the same API: `client/` (the original design, port 3000)
+and `client-redesign/` (a second design with a different layout, port 3001). See [Two designs](#two-designs).
+
 ```
 server/
   .gitignore            also ignores config.json (credentials)
@@ -27,6 +30,10 @@ client/
     pages/       HomePage.jsx, PropertiesPage.jsx, PropertyInfoPage.jsx, SafetyPage.jsx, ViolationsPage.jsx, TransitPage.jsx,
                  ComparePage.jsx (compare two homes, /compare)
     helpers/     formatter.js, api.js (base URL of the API: VITE_API_URL when deployed, config.json locally)
+client-redesign/        second design of the same pages (same files as client/, plus the ones below)
+  src/
+    styles.css          dark canvas with color tiles, navigation rail, tabbed property report
+    components/  Mural.jsx (tile murals), TopicIcon.jsx (line icons), PosterStat.jsx (dataset figure on topic pages)
 ```
 
 ## Setup (after cloning / pulling)
@@ -87,6 +94,15 @@ npm start
 
 Run `npm install` again whenever `package.json` changes after a pull. `node_modules/` is gitignored.
 
+To see the second design, use a third terminal (the API from terminal 1 serves both):
+
+```bash
+# terminal 3: second design on http://localhost:3001
+cd philly-homecheck-site/client-redesign
+npm install
+npm start
+```
+
 ### 5. Run the tests (optional)
 
 ```bash
@@ -116,24 +132,39 @@ settings below are provided.
 |---------|--------|-------|-----------------|----------|
 | API | `philly-homecheck-site/server` | `npm ci --omit=dev` | `node server.js` | environment variables `RDS_HOST`, `RDS_PORT`, `RDS_USER`, `RDS_PASSWORD`, `RDS_DB` (these replace `config.json`); the host sets `PORT` |
 | Website | `philly-homecheck-site/client` | `npm ci && npm run build` | publish `dist/` | `VITE_API_URL` = public URL of the API, set **before** building |
+| Website, second design | `philly-homecheck-site/client-redesign` | `npm ci && npm run build` | publish `dist/` | the same `VITE_API_URL` |
 
 Steps on Render:
 
 1. New > Blueprint, pick this GitHub repo. Render reads `render.yaml` and asks for `RDS_USER`,
-   `RDS_PASSWORD` and `VITE_API_URL`. Enter the database user and password; for `VITE_API_URL` enter
-   the API address Render shows for `philly-homecheck-api` (`https://<name>.onrender.com`, no trailing slash).
+   `RDS_PASSWORD` and `VITE_API_URL` (once for each of the two websites). Enter the database user and
+   password; for `VITE_API_URL` enter the API address Render shows for `philly-homecheck-api`
+   (`https://<name>.onrender.com`, no trailing slash), the same value for both websites.
 2. Allow the API to reach the database: in the AWS console, add the outbound IP addresses Render lists
    for the API service (service page > Connect > Outbound) to the RDS security group as inbound
    PostgreSQL rules (TCP 5432). Without this every query times out.
 3. Check `https://<api>.onrender.com/health` returns `{"status":"ok"}` and
-   `https://<api>.onrender.com/search_stops?name=suburban` returns stops, then open the website URL.
-4. If `VITE_API_URL` changes, redeploy the website so it is rebuilt with the new address.
+   `https://<api>.onrender.com/search_stops?name=suburban` returns stops, then open the two website URLs
+   (`philly-homecheck` is the original design, `philly-homecheck-redesign` the second one).
+4. If `VITE_API_URL` changes, redeploy both websites so they are rebuilt with the new address.
 
 Notes: the website must be served over the same scheme as the API (both `https`). On the free plan the
 API sleeps after 15 minutes without traffic and the first request then takes up to a minute, so open
 the site shortly before a demo. Every page URL has to fall back to `index.html` (the `routes` rewrite in
 `render.yaml`); on another host configure the same single-page-app fallback. `GET /health` does not
 query the database.
+
+## Two designs
+
+| | `client/` | `client-redesign/` |
+|---|---|---|
+| Local address | http://localhost:3000 | http://localhost:3001 |
+| Layout | light page, top navigation bar, one long property report | dark canvas with color tiles, navigation rail on the left (bottom bar on phones), property report split into tabs |
+| Controls | drop-down for the crime distance | buttons for the crime distance; tabs show how many records each section has |
+
+Both call the same API routes and show the same data. Each folder has its own `package.json`, so a change
+to a page has to be made in the folder (or folders) it should apply to. The second design also shows a
+loading message while the slower lookups (crime nearby, routes at a stop, the map) are still running.
 
 ## API routes
 

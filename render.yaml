@@ -1,4 +1,5 @@
-# Deployment blueprint for Render (https://render.com): one API server and one static site.
+# Deployment blueprint for Render (https://render.com): one API server and two static sites
+# (the original client and the second design).
 # See "Deployment" in philly-homecheck-site/README.md for the steps.
 services:
   # Express API. Database settings come from environment variables (server/config.js).
@@ -41,5 +42,23 @@ services:
       - key: NODE_VERSION
         value: 22.12.0
       # Public URL of the API service above, e.g. https://philly-homecheck-api.onrender.com
+      - key: VITE_API_URL
+        sync: false
+
+  # Second design of the client (philly-homecheck-site/client-redesign), same API.
+  - type: web
+    name: philly-homecheck-redesign
+    runtime: static
+    rootDir: philly-homecheck-site/client-redesign
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      # Same value as for the first website
       - key: VITE_API_URL
         sync: false
