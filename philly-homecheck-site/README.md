@@ -170,6 +170,6 @@ Measured in the database (Nov 13, 2026). Times are America/New_York.
 | `properties` | 583,717 | OPA snapshot (no date column); `year_built` up to 2026 | OpenDataPhilly – Properties and Assessment History |
 | `violations` | 730,887 | `violationdate` Jan 1, 2019 – Oct 17, 2026; resolutions Apr 30, 2019 – Oct 17, 2026; 90,357 still OPEN | OpenDataPhilly – L&I Code Violations, 2019 to present |
 | `incidents` | 120,733 | Jan 1 – Oct 16, 2026 (71 rows dated Dec 31, 2025: late-evening incidents whose UTC dispatch time is Jan 1) | OpenDataPhilly – Crime Incidents 2026 |
-| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,238 / 178 / 19,198 | GTFS has no service dates in these tables | SEPTA GTFS (`gtfs_public.zip`) |
+| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,238 / 178 / 19,198 | SEPTA GTFS schedule, effective Sep 27, 2026 (snapshot). Bus feed valid Sep 27, 2026 – Feb 20, 2027; Regional Rail feed valid Sep 27 – Nov 21, 2026 (from `google_bus.zip` / `google_rail.zip` calendars). | SEPTA GTFS |
 
 The footer of every page (`client/src/components/DataCoverage.jsx`) shows the same summary; update it if the data is reloaded.

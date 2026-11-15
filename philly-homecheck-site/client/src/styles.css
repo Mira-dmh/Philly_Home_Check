@@ -475,6 +475,7 @@ nav a:hover, nav a.active { color: #fff; text-decoration: underline; }
 .data-coverage a { color: #fff; }
 .data-coverage a:hover { color: #f0d2ce; }
 .coverage-note { margin: 14px 0 0; font-size: 0.8rem; color: #c8c8c8; max-width: 52rem; }
+.home-coverage .coverage-note { color: #555; }
 .coverage-grid { display: none; } /* footer is a table now */
 
 /* ----- Modal / compare ----- */

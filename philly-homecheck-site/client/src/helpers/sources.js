@@ -17,3 +17,7 @@ export const SOURCES = {
     href: 'https://opendataphilly.org/datasets/septa-gtfs/',
   },
 };
+
+// Transit data coverage, from the google_bus.zip / google_rail.zip calendars loaded for this project.
+export const SEPTA_COVERAGE = 'SEPTA GTFS schedule, effective Sep 27, 2026 (snapshot)';
+export const SEPTA_COVERAGE_DETAIL = 'Bus feed valid Sep 27, 2026 – Feb 20, 2027; Regional Rail feed valid Sep 27 – Nov 21, 2026.';

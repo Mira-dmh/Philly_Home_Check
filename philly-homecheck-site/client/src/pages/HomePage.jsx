@@ -6,6 +6,7 @@ import AddressSearch from '../components/AddressSearch';
 import StopSearch from '../components/StopSearch';
 import PropertyCard from '../components/PropertyCard';
 import { DATA_COVERAGE } from '../components/DataCoverage';
+import { SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
 import { formatCurrency, formatRouteType } from '../helpers/formatter';
 import config from '../config.json';
 
@@ -167,12 +168,13 @@ export default function HomePage() {
               {DATA_COVERAGE.map(d => (
                 <tr key={d.name}>
                   <th scope="row">{d.name}</th>
-                  <td>{d.coverage}</td>
+                  <td title={d.name === 'Transit' ? SEPTA_COVERAGE_DETAIL : undefined}>{d.coverage}</td>
                   <td className="tabular">{d.detail}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          <p className="coverage-note">{SEPTA_COVERAGE_DETAIL}</p>
         </section>
       </div>
 
