@@ -27,21 +27,27 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
     if (value == null || value === '') return 'N/A';
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     if (typeof value === 'object') {
-      if (value.type === 'Point') return `Longitude: ${value.coordinates[0]}, Latitude: ${value.coordinates[1]}`;
-      return JSON.stringify(value);
+      // Do not show raw GeoJSON or internal identifiers to users
+      return 'Recorded';
     }
     return String(value);
   };
+
+  // User-facing fields only — no parcel numbers, owner names, or raw geography
   const sections = [
-    ['Property Identification', ['parcel_number', 'location', 'address_normalized', 'zip_code', 'census_tract', 'owner_1', 'owner_2']],
-    ['Building Information', ['category_code_description', 'category_code', 'building_code', 'building_code_description', 'zoning', 'year_built', 'building_age', 'total_livable_area', 'total_area', 'number_of_bedrooms', 'number_of_bathrooms', 'is_residential']],
-    ['Property Valuation', ['market_value']],
-    ['Geographic Information', ['longitude', 'latitude', 'geom', 'gis_point', 'geog']],
+    ['Building information', ['category_code_description', 'year_built', 'census_tract', 'total_livable_area', 'total_area', 'number_of_bedrooms', 'number_of_bathrooms']],
+    ['Property valuation', ['market_value']],
   ];
-  const labels = { category_code_description: 'Property type', market_value: 'Assessed market value', total_livable_area: 'Total livable area (sq ft)', total_area: 'Total area (sq ft)', geom: 'Spatial location', gis_point: 'Spatial location', geog: 'Spatial location' };
-  const known = new Set(sections.flatMap(([, fields]) => fields));
-  const additional = Object.keys(propertyData).filter(field => !known.has(field));
-  if (additional.length) sections.push(['Additional Attributes', additional]);
+  const labels = {
+    category_code_description: 'Property type',
+    market_value: 'Assessed market value',
+    total_livable_area: 'Total livable area (sq ft)',
+    total_area: 'Total area (sq ft)',
+    year_built: 'Year built',
+    census_tract: 'Census tract',
+    number_of_bedrooms: 'Bedrooms',
+    number_of_bathrooms: 'Bathrooms',
+  };
 
   return (
     <Modal
@@ -51,7 +57,7 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
       style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}
     >
       <Box className='modal-card'>
-        <p className='eyebrow'>Parcel {parcelNumber} · ZIP {display(propertyData.zip_code)}</p>
+        <p className='eyebrow'>Philadelphia, PA {display(propertyData.zip_code)}</p>
         <h2 id='property-detail-title'>{display(propertyData.address_normalized)}</h2>
         {sections.map(([title, fields]) => (
           <section className='property-detail-section' key={title}>
@@ -74,13 +80,13 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
                 <XAxis type='number' allowDecimals={false} />
                 <YAxis type='category' dataKey='category' width={160} />
                 <Tooltip />
-                <Bar dataKey='violation_count' name='Violations' fill='#355f4a' />
+                <Bar dataKey='violation_count' name='Violations' fill='#17283B' />
               </BarChart>
             </ResponsiveContainer>
           )
           : <p className='demo-note'>No code violations recorded since 2019.</p>}
         <Box style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
-          <NavLink className='button button-primary' to={`/properties/${encodeURIComponent(parcelNumber)}`} onClick={handleClose}>Full report <span aria-hidden='true'>→</span></NavLink>
+          <NavLink className='button button-primary' to={`/properties/${encodeURIComponent(parcelNumber)}`} onClick={handleClose}>Full report</NavLink>
           <Button onClick={handleClose}>Close</Button>
         </Box>
       </Box>

@@ -8,6 +8,8 @@ import LazyTable from '../components/LazyTable';
 import PropertyCard from '../components/PropertyCard';
 import { formatDate, formatNumber } from '../helpers/formatter';
 import config from '../config.json';
+import SourceLink from '../components/SourceLink';
+import { SOURCES } from '../helpers/sources';
 
 const EXAMPLE_HOME = { parcel_number: '886760975', address_normalized: '5400 LINDBERGH BLVD', zip_code: '19143', parcel_count: 1 };
 
@@ -66,7 +68,7 @@ export default function ViolationsPage() {
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Code violations</p>
-          <h2>What is still unresolved, and where.</h2>
+          <h2>Open code violations</h2>
         </div>
         <p>City Licenses &amp; Inspections violations recorded from January 2019 to October 17, 2026.</p>
       </div>
@@ -83,7 +85,7 @@ export default function ViolationsPage() {
           <div className='fields mode-fields'>
             <AddressSearch label='Address' value={home} onChange={(option) => { setHome(option); search(option); }} />
           </div>
-          <button className='button button-primary search-button' type='submit' disabled={!home}>Check violations <span aria-hidden='true'>→</span></button>
+          <button className='button button-primary search-button' type='submit' disabled={!home}>Check violations</button>
         </form>
         <div className='result-area'>
           {searchedHome
@@ -94,7 +96,7 @@ export default function ViolationsPage() {
             : <p className='demo-note'>Pick an address to see its open violations.</p>}
           {searchedHome && (
             <p className='demo-note'>
-              <NavLink to={`/properties/${encodeURIComponent(searchedHome.parcel_number)}`}>See the full report for {searchedHome.address_normalized} →</NavLink>
+              <NavLink to={`/properties/${encodeURIComponent(searchedHome.parcel_number)}`}>See the full report for {searchedHome.address_normalized}</NavLink>
             </p>
           )}
         </div>
@@ -111,6 +113,7 @@ export default function ViolationsPage() {
         <div className='result-area'>
           <LazyTable route={`http://${config.server_host}:${config.server_port}/high_violation_properties`} columns={transitColumns}
             defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
+          <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
         </div>
       </section>
     </main>

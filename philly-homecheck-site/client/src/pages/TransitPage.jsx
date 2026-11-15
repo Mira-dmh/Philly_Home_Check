@@ -6,6 +6,8 @@ import LazyTable from '../components/LazyTable';
 import StopSearch from '../components/StopSearch';
 import { formatNumber, formatRouteType } from '../helpers/formatter';
 import config from '../config.json';
+import SourceLink from '../components/SourceLink';
+import { SOURCES } from '../helpers/sources';
 
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
 
@@ -67,7 +69,7 @@ export default function TransitPage() {
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Transit</p>
-          <h2>Getting around on SEPTA.</h2>
+          <h2>SEPTA stops and routes</h2>
         </div>
         <p>Find the buses, trolleys, subways and Regional Rail lines at a stop, or the stops closest to an address.</p>
       </div>
@@ -146,6 +148,7 @@ export default function TransitPage() {
         <div className='result-area'>
           <LazyTable route={`http://${config.server_host}:${config.server_port}/high_violation_routes`} columns={columns}
             defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
+          <SourceLink href={SOURCES.septa.href}>{SOURCES.septa.label}</SourceLink>
         </div>
       </section>
     </main>

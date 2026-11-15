@@ -6,8 +6,10 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import AddressSearch from '../components/AddressSearch';
 import { formatNumber } from '../helpers/formatter';
 import config from '../config.json';
+import SourceLink from '../components/SourceLink';
+import { SOURCES } from '../helpers/sources';
 
-const COLORS = ['#355f4a', '#e7745f', '#f2be63', '#7eb9af', '#17251f'];
+const COLORS = ['#17283B', '#A33E33', '#8A7A5C', '#4E6A62', '#5C6570'];
 const EXAMPLE_HOME = { parcel_number: '33185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
 
 // Q4 (crime types by year, starting from a date) and a shortcut to the property report (Q6) for an address
@@ -59,7 +61,7 @@ export default function SafetyPage() {
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Safety</p>
-          <h2>What crime looks like in Philadelphia.</h2>
+          <h2>Crime reported in Philadelphia</h2>
         </div>
         <p>Police-reported incidents by type across the city, and the most common crimes near any address. Crime data covers January 1 – October 16, 2026.</p>
       </div>
@@ -76,7 +78,7 @@ export default function SafetyPage() {
           <div className='fields mode-fields'>
             <AddressSearch label='Address' value={home} onChange={setHome} />
           </div>
-          <button className='button button-primary search-button' type='submit' disabled={!home}>See crime nearby <span aria-hidden='true'>→</span></button>
+          <button className='button button-primary search-button' type='submit' disabled={!home}>See crime nearby</button>
         </form>
       </section>
 
@@ -92,7 +94,7 @@ export default function SafetyPage() {
           <div className='fields mode-fields'>
             <label>Reported on or after<input type='date' value={startDate} min='2026-01-01' max='2026-10-16' onChange={e => setStartDate(e.target.value)} /></label>
           </div>
-          <button className='button button-primary search-button' type='submit'>Update <span aria-hidden='true'>→</span></button>
+          <button className='button button-primary search-button' type='submit'>Update</button>
         </form>
         <div className='result-area'>
           {chartData.length > 0 && (
@@ -118,6 +120,7 @@ export default function SafetyPage() {
             onPageSizeChange={(newPageSize) => setPageSize(newPageSize)}
             autoHeight
           />
+          <SourceLink href={SOURCES.crime.href}>{SOURCES.crime.label}</SourceLink>
         </div>
       </section>
     </main>

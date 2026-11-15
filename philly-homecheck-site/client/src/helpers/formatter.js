@@ -25,3 +25,22 @@ export function formatRouteType(type) {
 export function formatOpaAccount(parcel) {
   return String(parcel ?? '').trim().padStart(9, '0');
 }
+
+// GeoJSON Point from properties.gis_point (Q1): [longitude, latitude]
+export function getPropertyCoords(property) {
+  const coords = property?.gis_point?.coordinates;
+  if (Array.isArray(coords) && coords.length >= 2) {
+    const lon = Number(coords[0]);
+    const lat = Number(coords[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+  }
+  return null;
+}
+
+export function formatDistance(meters) {
+  if (meters === null || meters === undefined || meters === '') return '—';
+  const n = Number(meters);
+  if (!Number.isFinite(n)) return '—';
+  if (n < 1000) return `${Math.round(n)} m`;
+  return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)} km`;
+}

@@ -163,7 +163,7 @@ export default function ComparePage() {
     <TableCell className={winners[i] === side ? 'compare-better' : ''}>
       <div className='compare-value'>
         {row.show(r)}
-        {winners[i] === side && <span className='badge badge-good'>Better</span>}
+        {winners[i] === side && <span className='status status-closed'>Better</span>}
       </div>
       {row.sub && row.sub(r) && <div className='compare-sub'>{row.sub(r)}</div>}
     </TableCell>
@@ -174,7 +174,7 @@ export default function ComparePage() {
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Compare homes</p>
-          <h2>Which home fits you better?</h2>
+          <h2>Compare two properties</h2>
           <p className='query-description'>
             Pick two Philadelphia addresses to see their value, code-violation history, nearby crime and
             SEPTA access side by side. The better value in each row is highlighted.
@@ -186,7 +186,7 @@ export default function ComparePage() {
         <div className='search-panel compare-search'>
           <AddressSearch label='Home A' value={homeA} onChange={(option) => choose('a', option)} />
           <button type='button' className='button button-secondary' onClick={swap} disabled={!parcelA && !parcelB}
-            aria-label='Swap home A and home B'>⇄ Swap</button>
+            aria-label='Swap home A and home B'>Swap</button>
           <AddressSearch label='Home B' value={homeB} onChange={(option) => choose('b', option)}
             placeholder='Start typing a second address, e.g. 5400 Lindbergh Blvd' />
         </div>

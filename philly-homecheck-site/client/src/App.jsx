@@ -12,19 +12,87 @@ import ViolationsPage from './pages/ViolationsPage';
 import TransitPage from './pages/TransitPage';
 import ComparePage from './pages/ComparePage';
 
-// createTheme enables you to customize the look and feel of your app past the default
-// here the colours and fonts match the Philly HomeCheck design (see styles.css)
+const ink = '#1a1a1a';
+const paper = '#ffffff';
+const brick = '#A33E33';
+const line = '#c8c8c8';
+const muted = '#4d4d4d';
+const stripe = '#f4f4f4';
+const sans = '"Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
+const serif = '"Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif';
+
 export const theme = createTheme({
   palette: {
-    primary: { main: '#355f4a' },
-    secondary: { main: '#e7745f' },
-    background: { default: '#f5f0e7', paper: '#ffffff' },
-    text: { primary: '#17251f', secondary: '#637069' },
+    primary: { main: brick, contrastText: '#ffffff' },
+    secondary: { main: ink },
+    background: { default: paper, paper },
+    text: { primary: ink, secondary: muted },
+    divider: line,
   },
   shape: { borderRadius: 0 },
   typography: {
-    fontFamily: '"DM Sans", system-ui, sans-serif',
-    button: { textTransform: 'none', fontWeight: 600 },
+    fontFamily: sans,
+    fontFeatureSettings: '"tnum"',
+    h1: { fontFamily: serif, fontWeight: 700, fontSize: '1.85rem', letterSpacing: 0, lineHeight: 1.2 },
+    h2: { fontFamily: sans, fontWeight: 700, fontSize: '1.15rem', letterSpacing: 0, lineHeight: 1.3 },
+    h3: { fontFamily: sans, fontWeight: 600, fontSize: '1rem', letterSpacing: 0 },
+    button: { textTransform: 'none', fontWeight: 600, fontFamily: sans },
+  },
+  components: {
+    MuiCssBaseline: {
+      styleOverrides: {
+        body: { backgroundColor: paper, color: ink },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          backgroundColor: paper,
+          borderRadius: 0,
+          fontFamily: sans,
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: line },
+          '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: ink },
+          '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: ink, borderWidth: 1 },
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: {
+          fontFamily: sans,
+          fontVariantNumeric: 'tabular-nums',
+          borderColor: line,
+          color: ink,
+          padding: '8px 10px',
+        },
+        head: {
+          fontSize: '0.82rem',
+          fontWeight: 700,
+          color: ink,
+          backgroundColor: stripe,
+        },
+      },
+    },
+    MuiDataGrid: {
+      styleOverrides: {
+        root: {
+          border: `1px solid ${line}`,
+          borderRadius: 0,
+          backgroundColor: paper,
+          fontFamily: sans,
+          fontVariantNumeric: 'tabular-nums',
+          color: ink,
+          '& .MuiDataGrid-columnHeaders': {
+            backgroundColor: stripe,
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            color: ink,
+          },
+          '& .MuiDataGrid-cell': { borderColor: line },
+          '& .MuiDataGrid-footerContainer': { borderColor: line },
+        },
+      },
+    },
   },
 });
 

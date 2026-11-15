@@ -34,7 +34,6 @@ export default function PropertiesPage() {
     { field: 'address_normalized', headerName: 'Address', renderCell: (row) => (
       <Link component='button' onClick={() => setSelectedParcel(row.parcel_number)}>{row.address_normalized || 'N/A'}</Link>
     ) },
-    { field: 'parcel_number', headerName: 'Parcel number' },
     { field: 'zip_code', headerName: 'ZIP code' },
     { field: 'category_code_description', headerName: 'Property type' },
     { field: 'market_value', headerName: 'Market value', renderCell: (row) => row.market_value == null ? 'N/A' : formatCurrency(row.market_value) },
@@ -51,7 +50,7 @@ export default function PropertiesPage() {
       <div className='section-heading'>
         <div>
           <p className='eyebrow'>Homes</p>
-          <h2>Find a home by address, place and price.</h2>
+          <h2>Search homes by address, ZIP code, or assessed value</h2>
         </div>
         <p>Look up a specific address, or browse homes in a ZIP code within your budget and open any of them for a full report.</p>
       </div>
@@ -68,7 +67,7 @@ export default function PropertiesPage() {
           <div className='fields mode-fields'>
             <AddressSearch label='Address' value={home} onChange={(option) => { setHome(option); openReport(option); }} />
           </div>
-          <button className='button button-primary search-button' type='submit' disabled={!home}>Open report <span aria-hidden='true'>→</span></button>
+          <button className='button button-primary search-button' type='submit' disabled={!home}>Open report</button>
         </form>
       </section>
 
@@ -86,7 +85,7 @@ export default function PropertiesPage() {
             <label>Lowest price ($)<input value={minValue} onChange={e => setMinValue(e.target.value)} inputMode='numeric' /></label>
             <label>Highest price ($)<input value={maxValue} onChange={e => setMaxValue(e.target.value)} inputMode='numeric' /></label>
           </div>
-          <button className='button button-primary search-button' type='submit'>Search <span aria-hidden='true'>→</span></button>
+          <button className='button button-primary search-button' type='submit'>Search</button>
         </form>
         <div className='result-area'>
           <LazyTable route={route} columns={columns.map(col => ({ ...col, renderCell: col.renderCell ?? (row => row[col.field] === '' ? 'N/A' : row[col.field] ?? 'N/A') }))} defaultPageSize={10} rowsPerPageOptions={[10, 25, 50]} />
