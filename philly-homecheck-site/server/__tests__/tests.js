@@ -7,7 +7,7 @@ const { pool } = require('../orm_routes');
 const results = require("./results.json")
 
 // These tests hit the live RDS database configured in config.json (same approach as HW4).
-// Sample values: parcel 33185300 / OPA account 033185300 = 912 S 58TH ST. (properties.parcel_number
+// Sample values: parcel 033185300 / OPA account 033185300 = 912 S 58TH ST. (properties.parcel_number
 // lost the leading zero for 8-digit parcels during loading, violations.opa_account_num kept it.)
 jest.setTimeout(180000);
 afterAll(async () => {
@@ -23,8 +23,8 @@ test('GET /health', async () => {
     });
 });
 
-test('GET /property/33185300', async () => {
-  await supertest(app).get('/property/33185300')
+test('GET /property/033185300', async () => {
+  await supertest(app).get('/property/033185300')
     .expect(200)
     .then((res) => {
       expect(res.body).toMatchObject(results.property);
@@ -119,8 +119,8 @@ test('GET /resolution_time/033185300', async () => {
     });
 });
 
-test('GET /nearby_incidents/33185300', async () => {
-  await supertest(app).get('/nearby_incidents/33185300')
+test('GET /nearby_incidents/033185300', async () => {
+  await supertest(app).get('/nearby_incidents/033185300')
     .expect(200)
     .then((res) => {
       expect(res.body.length).toBeGreaterThan(0);
@@ -182,7 +182,7 @@ test('GET /search_properties finds an address by part of it', async () => {
     .expect(200)
     .then((res) => {
       expect(res.body).toContainEqual({
-        parcel_number: '33185300',
+        parcel_number: '033185300',
         address_normalized: '912 S 58TH ST',
         zip_code: '19143',
         parcel_count: 1,
@@ -239,8 +239,8 @@ test('GET /search_stops validation', async () => {
   await supertest(app).get('/search_stops?name=market&limit=0').expect(400);
 });
 
-test('GET /nearby_stops/33185300', async () => {
-  await supertest(app).get('/nearby_stops/33185300?radius_meters=500&limit=5')
+test('GET /nearby_stops/033185300', async () => {
+  await supertest(app).get('/nearby_stops/033185300?radius_meters=500&limit=5')
     .expect(200)
     .then((res) => {
       expect(res.body.length).toEqual(5);
@@ -258,7 +258,7 @@ test('GET /nearby_stops/33185300', async () => {
 });
 
 test('GET /nearby_stops validation and unknown parcel', async () => {
-  await supertest(app).get('/nearby_stops/33185300?radius_meters=5000').expect(400);
+  await supertest(app).get('/nearby_stops/033185300?radius_meters=5000').expect(400);
   await supertest(app).get('/nearby_stops/000000000')
     .expect(200)
     .then((res) => {
@@ -268,11 +268,11 @@ test('GET /nearby_stops validation and unknown parcel', async () => {
 
 /*****************************************************************
  * Q11: compare two properties (886760975 = 5400 LINDBERGH BLVD, *
- * 33185300 = 912 S 58TH ST, an 8-digit parcel)                  *
+ * 033185300 = 912 S 58TH ST, a parcel with a leading zero)                  *
  *****************************************************************/
 
 test('GET /compare_properties returns both homes side by side', async () => {
-  await supertest(app).get('/compare_properties?parcel_a=886760975&parcel_b=33185300')
+  await supertest(app).get('/compare_properties?parcel_a=886760975&parcel_b=033185300')
     .expect(200)
     .then((res) => {
       expect(res.body.length).toEqual(2);
@@ -292,7 +292,7 @@ test('GET /compare_properties returns both homes side by side', async () => {
         nearest_stop_name: expect.any(String),
         nearest_stop_meters: expect.any(Number),
       });
-      expect(b).toMatchObject({ side: 'B', parcel_number: '33185300', address_normalized: '912 S 58TH ST' });
+      expect(b).toMatchObject({ side: 'B', parcel_number: '033185300', address_normalized: '912 S 58TH ST' });
       // the leading-zero fix: 912 S 58TH ST has violations under OPA account 033185300
       expect(b.total_violations).toBeGreaterThan(0);
       expect(b.open_violations).toBeLessThanOrEqual(b.total_violations);
@@ -309,6 +309,6 @@ test('GET /compare_properties returns both homes side by side', async () => {
 test('GET /compare_properties validation and not found', async () => {
   await supertest(app).get('/compare_properties?parcel_a=886760975').expect(400);
   await supertest(app).get('/compare_properties?parcel_b=886760975').expect(400);
-  await supertest(app).get('/compare_properties?parcel_a=33185300&parcel_b=033185300').expect(400);
+  await supertest(app).get('/compare_properties?parcel_a=033185300&parcel_b=033185300').expect(400);
   await supertest(app).get('/compare_properties?parcel_a=886760975&parcel_b=000000000').expect(404);
 });

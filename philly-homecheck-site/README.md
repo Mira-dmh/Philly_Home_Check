@@ -195,7 +195,7 @@ modified); `/search_stops` takes ~0.03–0.07 s and only returns stops served by
 Q7 and Q9 take no parameters and need ~20 s on RDS, so the server caches their full result for
 10 minutes and paginates from the cache.
 
-### Q11: compare two homes (`GET /compare_properties?parcel_a=886760975&parcel_b=33185300`)
+### Q11: compare two homes (`GET /compare_properties?parcel_a=886760975&parcel_b=033185300`)
 
 Full SQL with comments: `server/queries/q11_compare_properties.sql`. CTEs: `selected` (the two
 parcels, primary-key lookup, `LPAD(parcel_number, 9, '0')` for the violation join), `city_resolution`
@@ -211,16 +211,16 @@ latest_violation_date, incidents_within_1km, top_offense_category, top_offense_c
 stops_within_500m, nearest_stop_name, nearest_stop_meters, resolution_vs_city_days,
 value_difference` (this home minus the other) and `violations_vs_other, open_violations_vs_other,
 incidents_vs_other, stops_vs_other` (`Fewer` / `More` / `Same`). 400 if a parcel is missing or both are
-the same property (`33185300` = `033185300`), 404 if either is not found. Takes ~1–2 s (the 1 km
+the same property (`33185300` is treated as `033185300`), 404 if either is not found. Takes ~1–2 s (the 1 km
 incident search scans `incidents`, which has no spatial index).
 
-## Known data issue
+## Parcel numbers
 
-`properties.parcel_number` lost its leading zero for 55,396 parcels (e.g. `33185300`), while
-`violations.opa_account_num` keeps 9 digits (`033185300`). Joins on `v.opa_account_num = p.parcel_number`
-(Q7, Q9, Q10) miss those parcels. The client pads parcel numbers to 9 digits before calling
-`/property_violations` and `/resolution_time`. Permanent fix (no collisions found):
-`UPDATE properties SET parcel_number = LPAD(parcel_number, 9, '0') WHERE LENGTH(parcel_number) = 8;`
+Parcel numbers are 9-digit strings with leading zeros (`033185300`). The original
+`properties_import_processed.xlsx` stored `parcel_number` as a number, which dropped the zero for
+55,396 parcels; it was regenerated with the column as zero-padded text and the database was updated
+(Nov 18 2026), so `properties.parcel_number` now matches `violations.opa_account_num` for every parcel.
+The server still pads all-digit IDs shorter than 9 digits so older links keep working.
 
 ## Data coverage
 

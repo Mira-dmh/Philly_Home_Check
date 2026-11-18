@@ -20,8 +20,8 @@ export function formatRouteType(type) {
   return ROUTE_TYPES[type] ?? `Type ${type}`;
 }
 
-// violations.opa_account_num always has 9 digits, but some properties.parcel_number values lost
-// their leading zero when the data was loaded (e.g. 33185300). Pad before calling violation routes.
+// Parcel and OPA account numbers are 9-digit strings with leading zeros (e.g. 033185300).
+// Pad anyway so older links without the zero still work.
 export function formatOpaAccount(parcel) {
   return String(parcel ?? '').trim().padStart(9, '0');
 }

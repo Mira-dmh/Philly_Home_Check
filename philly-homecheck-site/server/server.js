@@ -12,6 +12,11 @@ app.use(cors({
 // Lightweight check that the server is up (does not touch the database); used by the hosting platform
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
+// Accept parcel numbers that lost their leading zero (e.g. old links to /property/33185300)
+for (const name of ['parcel_number', 'opa_account_num']) {
+  app.param(name, (req, res, next, value) => { req.params[name] = routes.normalizeParcel(value); next(); });
+}
+
 // We use express to define our various API endpoints and
 // provide their handlers that we implemented in routes.js
 app.get('/property/:parcel_number', routes.property);                       // Q1

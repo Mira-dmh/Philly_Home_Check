@@ -639,19 +639,25 @@ const nearby_stops = async function(req, res) {
   }
 }
 
-// Route 15 (Q11, complex): GET /compare_properties?parcel_a=886760975&parcel_b=33185300
+// Parcel numbers are 9-digit strings. Older links may drop the leading zero (33185300), so pad
+// all-digit values shorter than 9 digits.
+function normalizeParcel(value) {
+  const s = String(value ?? '').trim();
+  return /^\d{1,8}$/.test(s) ? s.padStart(9, '0') : s;
+}
+
+// Route 15 (Q11, complex): GET /compare_properties?parcel_a=886760975&parcel_b=033185300
 // Compares two properties side by side: basic facts, code-violation record (with the citywide
 // average resolution time), crime incidents within 1 km, and SEPTA stops within 500 m.
 // Returns two rows (side 'A' = parcel_a, side 'B' = parcel_b); each row also compares itself
 // with the other property. The raw SQL with comments is in queries/q11_compare_properties.sql.
 const compare_properties = async function(req, res) {
-  const parcelA = String(req.query.parcel_a ?? '').trim();
-  const parcelB = String(req.query.parcel_b ?? '').trim();
+  const parcelA = normalizeParcel(req.query.parcel_a);
+  const parcelB = normalizeParcel(req.query.parcel_b);
   if (!parcelA || !parcelB) {
     return res.status(400).json({ error: 'parcel_a and parcel_b are both required' });
   }
-  // 033185300 and 33185300 are the same property (leading-zero mismatch), so compare padded values
-  if (parcelA.padStart(9, '0') === parcelB.padStart(9, '0')) {
+  if (parcelA === parcelB) {
     return res.status(400).json({ error: 'parcel_a and parcel_b must be two different properties' });
   }
   try {
@@ -806,6 +812,7 @@ const compare_properties = async function(req, res) {
 }
 
 module.exports = {
+  normalizeParcel,
   connection,
   property,
   properties,

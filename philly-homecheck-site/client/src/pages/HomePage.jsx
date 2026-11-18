@@ -10,10 +10,10 @@ import { SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
 import { formatCurrency, formatRouteType } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
 
-const EXAMPLE_HOME = { parcel_number: '33185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
+const EXAMPLE_HOME = { parcel_number: '033185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
 const EXAMPLE_ADDRESSES = [
-  { parcel_number: '33185300', label: '912 S 58th St' },
+  { parcel_number: '033185300', label: '912 S 58th St' },
   { parcel_number: '886760975', label: '5400 Lindbergh Blvd' },
 ];
 
