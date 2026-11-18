@@ -836,3 +836,8 @@ a:hover > .go, a:hover .topic-top .go, a:hover .compare-copy .go { transform: ro
   html { scroll-behavior: auto; }
   * { transition: none !important; animation: none !important; }
 }
+
+/* Tables inside report cards: wrap headers, tighter cells, scroll instead of overflowing the card */
+.table-scroll { max-width: 100%; overflow-x: auto; border-radius: var(--r-sm); }
+.report-section .plain-table thead th { white-space: normal; }
+.report-section .plain-table th, .report-section .plain-table td { padding: 10px 12px; }

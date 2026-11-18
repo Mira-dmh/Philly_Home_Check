@@ -271,6 +271,7 @@ export default function PropertyInfoPage() {
           <p className='query-description'>Average days from a violation to its resolution at this property, compared with the citywide average for the same type.</p>
           {resolutionData.length
             ? (
+              <div className='table-scroll'>
               <table className='plain-table'>
                 <thead>
                   <tr>
@@ -295,6 +296,7 @@ export default function PropertyInfoPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )
             : <p className='demo-note'>No resolved violations for this property.</p>}
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>
