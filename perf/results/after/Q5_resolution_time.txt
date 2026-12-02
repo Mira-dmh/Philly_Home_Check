@@ -1,0 +1,339 @@
+# Q5_resolution_time  (GET /resolution_time/:opa_account_num)
+# label: after
+# feature: Property report > Violations tab > "How fast problems were resolved"
+# params: ["033185300"]  (912 S 58TH ST (site example home), 9-digit opa_account_num as the client sends it)
+# SQL source: routes.js (CHANGED since snapshot)
+# Wed Dec 02 2026 15:44:17 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH property_avg AS (
+          SELECT
+              opa_account_num,
+              category,
+              COUNT(*) AS violations_with_resolution_time,
+              AVG(
+                  EXTRACT(EPOCH FROM (violationresolutiondate - violationdate)) / 86400.0
+              ) AS property_avg_days
+          FROM violations
+          WHERE opa_account_num = $1
+            AND violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
+          GROUP BY opa_account_num, category
+      ),
+      city_avg AS (
+          SELECT
+              category,
+              AVG(
+                  EXTRACT(EPOCH FROM (violationresolutiondate - violationdate)) / 86400.0
+              ) AS city_avg_days
+          FROM violations
+          WHERE category IN (SELECT category FROM property_avg)
+            AND violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
+          GROUP BY category
+      )
+      SELECT
+          p.opa_account_num,
+          p.category,
+          p.violations_with_resolution_time,
+          ROUND(p.property_avg_days::NUMERIC, 2)
+              AS property_avg_resolution_days,
+          ROUND(c.city_avg_days::NUMERIC, 2)
+              AS city_avg_resolution_days,
+          ROUND(
+              (p.property_avg_days - c.city_avg_days)::NUMERIC,
+              2
+          ) AS difference_days,
+          CASE
+              WHEN p.property_avg_days > c.city_avg_days
+                  THEN 'Above Average'
+              WHEN p.property_avg_days < c.city_avg_days
+                  THEN 'Below Average'
+              ELSE 'Equal to Average'
+          END AS comparison
+      FROM property_avg p
+      JOIN city_avg c
+          ON p.category = c.category
+      ORDER BY p.property_avg_days DESC
+
+
+==================== run 1/5: ok, wall 756.4 ms, plain query 476.9 ms / 2 rows ====================
+Sort  (cost=8429.44..8429.45 rows=2 width=422) (actual time=638.205..639.165 rows=2.00 loops=1)
+  Sort Key: p.property_avg_days DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=3341
+  CTE property_avg
+    ->  GroupAggregate  (cost=43.73..43.81 rows=2 width=66) (actual time=35.109..35.123 rows=2.00 loops=1)
+          Group Key: violations_1.category
+          Buffers: shared hit=10
+          ->  Sort  (cost=43.73..43.74 rows=3 width=42) (actual time=30.931..30.935 rows=5.00 loops=1)
+                Sort Key: violations_1.category
+                Sort Method: quicksort  Memory: 25kB
+                Buffers: shared hit=10
+                ->  Bitmap Heap Scan on violations violations_1  (cost=4.50..43.71 rows=3 width=42) (actual time=29.504..29.538 rows=5.00 loops=1)
+                      Recheck Cond: ((opa_account_num)::text = '033185300'::text)
+                      Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                      Rows Removed by Filter: 3
+                      Heap Blocks: exact=4
+                      Buffers: shared hit=7
+                      ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=28.604..28.604 rows=8.00 loops=1)
+                            Index Cond: ((opa_account_num)::text = '033185300'::text)
+                            Index Searches: 1
+                            Buffers: shared hit=3
+  ->  Hash Join  (cost=8385.39..8385.63 rows=2 width=422) (actual time=638.161..638.168 rows=2.00 loops=1)
+        Hash Cond: ((violations.category)::text = (p.category)::text)
+        Buffers: shared hit=3338
+        ->  HashAggregate  (cost=8385.33..8385.41 rows=7 width=48) (actual time=603.004..603.007 rows=2.00 loops=1)
+              Group Key: violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: shared hit=3328
+              ->  Nested Loop  (cost=0.47..7748.29 rows=50963 width=32) (actual time=3.533..389.522 rows=404462.00 loops=1)
+                    Buffers: shared hit=3328
+                    ->  Unique  (cost=0.05..0.06 rows=2 width=218) (actual time=0.025..0.032 rows=2.00 loops=1)
+                          ->  Sort  (cost=0.05..0.06 rows=2 width=218) (actual time=0.023..0.026 rows=2.00 loops=1)
+                                Sort Key: ((property_avg.category)::text)
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  CTE Scan on property_avg  (cost=0.00..0.04 rows=2 width=218) (actual time=0.002..0.002 rows=2.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+                    ->  Index Only Scan using perf_violations_resolved_cover on violations  (cost=0.42..3619.31 rows=25481 width=32) (actual time=1.515..170.909 rows=202231.00 loops=2)
+                          Index Cond: (category = (property_avg.category)::text)
+                          Filter: (violationresolutiondate >= violationdate)
+                          Rows Removed by Filter: 368
+                          Heap Fetches: 0
+                          Index Searches: 2
+                          Buffers: shared hit=3328
+        ->  Hash  (cost=0.04..0.04 rows=2 width=294) (actual time=35.143..35.144 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=10
+              ->  CTE Scan on property_avg p  (cost=0.00..0.04 rows=2 width=294) (actual time=35.122..35.135 rows=2.00 loops=1)
+                    Storage: Memory  Maximum Storage: 17kB
+                    Buffers: shared hit=10
+Planning:
+  Buffers: shared hit=95
+Planning Time: 4.519 ms
+Execution Time: 644.634 ms
+
+
+==================== run 2/5: ok, wall 508.9 ms, plain query 362.3 ms / 2 rows ====================
+Sort  (cost=8429.44..8429.45 rows=2 width=422) (actual time=362.053..362.063 rows=2.00 loops=1)
+  Sort Key: p.property_avg_days DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=3335
+  CTE property_avg
+    ->  GroupAggregate  (cost=43.73..43.81 rows=2 width=66) (actual time=25.231..25.238 rows=2.00 loops=1)
+          Group Key: violations_1.category
+          Buffers: shared hit=7
+          ->  Sort  (cost=43.73..43.74 rows=3 width=42) (actual time=20.435..20.439 rows=5.00 loops=1)
+                Sort Key: violations_1.category
+                Sort Method: quicksort  Memory: 25kB
+                Buffers: shared hit=7
+                ->  Bitmap Heap Scan on violations violations_1  (cost=4.50..43.71 rows=3 width=42) (actual time=20.414..20.423 rows=5.00 loops=1)
+                      Recheck Cond: ((opa_account_num)::text = '033185300'::text)
+                      Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                      Rows Removed by Filter: 3
+                      Heap Blocks: exact=4
+                      Buffers: shared hit=7
+                      ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=16.107..16.108 rows=8.00 loops=1)
+                            Index Cond: ((opa_account_num)::text = '033185300'::text)
+                            Index Searches: 1
+                            Buffers: shared hit=3
+  ->  Hash Join  (cost=8385.39..8385.63 rows=2 width=422) (actual time=361.501..361.509 rows=2.00 loops=1)
+        Hash Cond: ((violations.category)::text = (p.category)::text)
+        Buffers: shared hit=3335
+        ->  HashAggregate  (cost=8385.33..8385.41 rows=7 width=48) (actual time=336.233..336.237 rows=2.00 loops=1)
+              Group Key: violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: shared hit=3328
+              ->  Nested Loop  (cost=0.47..7748.29 rows=50963 width=32) (actual time=0.326..121.794 rows=404462.00 loops=1)
+                    Buffers: shared hit=3328
+                    ->  Unique  (cost=0.05..0.06 rows=2 width=218) (actual time=0.016..0.661 rows=2.00 loops=1)
+                          ->  Sort  (cost=0.05..0.06 rows=2 width=218) (actual time=0.015..0.657 rows=2.00 loops=1)
+                                Sort Key: ((property_avg.category)::text)
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  CTE Scan on property_avg  (cost=0.00..0.04 rows=2 width=218) (actual time=0.002..0.002 rows=2.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+                    ->  Index Only Scan using perf_violations_resolved_cover on violations  (cost=0.42..3619.31 rows=25481 width=32) (actual time=0.023..36.735 rows=202231.00 loops=2)
+                          Index Cond: (category = (property_avg.category)::text)
+                          Filter: (violationresolutiondate >= violationdate)
+                          Rows Removed by Filter: 368
+                          Heap Fetches: 0
+                          Index Searches: 2
+                          Buffers: shared hit=3328
+        ->  Hash  (cost=0.04..0.04 rows=2 width=294) (actual time=25.247..25.248 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=7
+              ->  CTE Scan on property_avg p  (cost=0.00..0.04 rows=2 width=294) (actual time=25.236..25.241 rows=2.00 loops=1)
+                    Storage: Memory  Maximum Storage: 17kB
+                    Buffers: shared hit=7
+Planning Time: 30.018 ms
+Execution Time: 369.268 ms
+
+
+==================== run 3/5: ok, wall 564 ms, plain query 408.4 ms / 2 rows ====================
+Sort  (cost=8429.44..8429.45 rows=2 width=422) (actual time=399.171..400.045 rows=2.00 loops=1)
+  Sort Key: p.property_avg_days DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=3335
+  CTE property_avg
+    ->  GroupAggregate  (cost=43.73..43.81 rows=2 width=66) (actual time=13.749..13.757 rows=2.00 loops=1)
+          Group Key: violations_1.category
+          Buffers: shared hit=7
+          ->  Sort  (cost=43.73..43.74 rows=3 width=42) (actual time=11.216..11.219 rows=5.00 loops=1)
+                Sort Key: violations_1.category
+                Sort Method: quicksort  Memory: 25kB
+                Buffers: shared hit=7
+                ->  Bitmap Heap Scan on violations violations_1  (cost=4.50..43.71 rows=3 width=42) (actual time=9.023..9.038 rows=5.00 loops=1)
+                      Recheck Cond: ((opa_account_num)::text = '033185300'::text)
+                      Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                      Rows Removed by Filter: 3
+                      Heap Blocks: exact=4
+                      Buffers: shared hit=7
+                      ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=6.445..6.445 rows=8.00 loops=1)
+                            Index Cond: ((opa_account_num)::text = '033185300'::text)
+                            Index Searches: 1
+                            Buffers: shared hit=3
+  ->  Hash Join  (cost=8385.39..8385.63 rows=2 width=422) (actual time=399.142..399.150 rows=2.00 loops=1)
+        Hash Cond: ((violations.category)::text = (p.category)::text)
+        Buffers: shared hit=3335
+        ->  HashAggregate  (cost=8385.33..8385.41 rows=7 width=48) (actual time=385.352..385.356 rows=2.00 loops=1)
+              Group Key: violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: shared hit=3328
+              ->  Nested Loop  (cost=0.47..7748.29 rows=50963 width=32) (actual time=0.303..142.629 rows=404462.00 loops=1)
+                    Buffers: shared hit=3328
+                    ->  Unique  (cost=0.05..0.06 rows=2 width=218) (actual time=0.014..1.559 rows=2.00 loops=1)
+                          ->  Sort  (cost=0.05..0.06 rows=2 width=218) (actual time=0.014..0.593 rows=2.00 loops=1)
+                                Sort Key: ((property_avg.category)::text)
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  CTE Scan on property_avg  (cost=0.00..0.04 rows=2 width=218) (actual time=0.001..0.002 rows=2.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+                    ->  Index Only Scan using perf_violations_resolved_cover on violations  (cost=0.42..3619.31 rows=25481 width=32) (actual time=0.845..45.428 rows=202231.00 loops=2)
+                          Index Cond: (category = (property_avg.category)::text)
+                          Filter: (violationresolutiondate >= violationdate)
+                          Rows Removed by Filter: 368
+                          Heap Fetches: 0
+                          Index Searches: 2
+                          Buffers: shared hit=3328
+        ->  Hash  (cost=0.04..0.04 rows=2 width=294) (actual time=13.766..13.767 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=7
+              ->  CTE Scan on property_avg p  (cost=0.00..0.04 rows=2 width=294) (actual time=13.753..13.760 rows=2.00 loops=1)
+                    Storage: Memory  Maximum Storage: 17kB
+                    Buffers: shared hit=7
+Planning Time: 26.216 ms
+Execution Time: 406.912 ms
+
+
+==================== run 4/5: ok, wall 510.6 ms, plain query 294.8 ms / 2 rows ====================
+Sort  (cost=8429.44..8429.45 rows=2 width=422) (actual time=349.994..350.793 rows=2.00 loops=1)
+  Sort Key: p.property_avg_days DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=3335
+  CTE property_avg
+    ->  GroupAggregate  (cost=43.73..43.81 rows=2 width=66) (actual time=11.371..11.378 rows=2.00 loops=1)
+          Group Key: violations_1.category
+          Buffers: shared hit=7
+          ->  Sort  (cost=43.73..43.74 rows=3 width=42) (actual time=9.328..9.330 rows=5.00 loops=1)
+                Sort Key: violations_1.category
+                Sort Method: quicksort  Memory: 25kB
+                Buffers: shared hit=7
+                ->  Bitmap Heap Scan on violations violations_1  (cost=4.50..43.71 rows=3 width=42) (actual time=7.855..7.870 rows=5.00 loops=1)
+                      Recheck Cond: ((opa_account_num)::text = '033185300'::text)
+                      Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                      Rows Removed by Filter: 3
+                      Heap Blocks: exact=4
+                      Buffers: shared hit=7
+                      ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=6.863..6.863 rows=8.00 loops=1)
+                            Index Cond: ((opa_account_num)::text = '033185300'::text)
+                            Index Searches: 1
+                            Buffers: shared hit=3
+  ->  Hash Join  (cost=8385.39..8385.63 rows=2 width=422) (actual time=349.321..349.327 rows=2.00 loops=1)
+        Hash Cond: ((violations.category)::text = (p.category)::text)
+        Buffers: shared hit=3335
+        ->  HashAggregate  (cost=8385.33..8385.41 rows=7 width=48) (actual time=337.923..337.926 rows=2.00 loops=1)
+              Group Key: violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: shared hit=3328
+              ->  Nested Loop  (cost=0.47..7748.29 rows=50963 width=32) (actual time=0.043..120.534 rows=404462.00 loops=1)
+                    Buffers: shared hit=3328
+                    ->  Unique  (cost=0.05..0.06 rows=2 width=218) (actual time=0.011..0.017 rows=2.00 loops=1)
+                          ->  Sort  (cost=0.05..0.06 rows=2 width=218) (actual time=0.010..0.013 rows=2.00 loops=1)
+                                Sort Key: ((property_avg.category)::text)
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  CTE Scan on property_avg  (cost=0.00..0.04 rows=2 width=218) (actual time=0.001..0.002 rows=2.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+                    ->  Index Only Scan using perf_violations_resolved_cover on violations  (cost=0.42..3619.31 rows=25481 width=32) (actual time=0.021..36.870 rows=202231.00 loops=2)
+                          Index Cond: (category = (property_avg.category)::text)
+                          Filter: (violationresolutiondate >= violationdate)
+                          Rows Removed by Filter: 368
+                          Heap Fetches: 0
+                          Index Searches: 2
+                          Buffers: shared hit=3328
+        ->  Hash  (cost=0.04..0.04 rows=2 width=294) (actual time=11.386..11.387 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=7
+              ->  CTE Scan on property_avg p  (cost=0.00..0.04 rows=2 width=294) (actual time=11.375..11.381 rows=2.00 loops=1)
+                    Storage: Memory  Maximum Storage: 17kB
+                    Buffers: shared hit=7
+Planning Time: 22.784 ms
+Execution Time: 357.943 ms
+
+
+==================== run 5/5: ok, wall 367.2 ms, plain query 274.8 ms / 2 rows ====================
+Sort  (cost=8429.44..8429.45 rows=2 width=422) (actual time=340.121..340.126 rows=2.00 loops=1)
+  Sort Key: p.property_avg_days DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=3335
+  CTE property_avg
+    ->  GroupAggregate  (cost=43.73..43.81 rows=2 width=66) (actual time=0.071..0.076 rows=2.00 loops=1)
+          Group Key: violations_1.category
+          Buffers: shared hit=7
+          ->  Sort  (cost=43.73..43.74 rows=3 width=42) (actual time=0.057..0.059 rows=5.00 loops=1)
+                Sort Key: violations_1.category
+                Sort Method: quicksort  Memory: 25kB
+                Buffers: shared hit=7
+                ->  Bitmap Heap Scan on violations violations_1  (cost=4.50..43.71 rows=3 width=42) (actual time=0.041..0.050 rows=5.00 loops=1)
+                      Recheck Cond: ((opa_account_num)::text = '033185300'::text)
+                      Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                      Rows Removed by Filter: 3
+                      Heap Blocks: exact=4
+                      Buffers: shared hit=7
+                      ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=0.025..0.026 rows=8.00 loops=1)
+                            Index Cond: ((opa_account_num)::text = '033185300'::text)
+                            Index Searches: 1
+                            Buffers: shared hit=3
+  ->  Hash Join  (cost=8385.39..8385.63 rows=2 width=422) (actual time=340.108..340.114 rows=2.00 loops=1)
+        Hash Cond: ((violations.category)::text = (p.category)::text)
+        Buffers: shared hit=3335
+        ->  HashAggregate  (cost=8385.33..8385.41 rows=7 width=48) (actual time=340.017..340.021 rows=2.00 loops=1)
+              Group Key: violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: shared hit=3328
+              ->  Nested Loop  (cost=0.47..7748.29 rows=50963 width=32) (actual time=0.027..122.282 rows=404462.00 loops=1)
+                    Buffers: shared hit=3328
+                    ->  Unique  (cost=0.05..0.06 rows=2 width=218) (actual time=0.005..0.011 rows=2.00 loops=1)
+                          ->  Sort  (cost=0.05..0.06 rows=2 width=218) (actual time=0.004..0.007 rows=2.00 loops=1)
+                                Sort Key: ((property_avg.category)::text)
+                                Sort Method: quicksort  Memory: 25kB
+                                ->  CTE Scan on property_avg  (cost=0.00..0.04 rows=2 width=218) (actual time=0.001..0.001 rows=2.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+                    ->  Index Only Scan using perf_violations_resolved_cover on violations  (cost=0.42..3619.31 rows=25481 width=32) (actual time=0.017..37.436 rows=202231.00 loops=2)
+                          Index Cond: (category = (property_avg.category)::text)
+                          Filter: (violationresolutiondate >= violationdate)
+                          Rows Removed by Filter: 368
+                          Heap Fetches: 0
+                          Index Searches: 2
+                          Buffers: shared hit=3328
+        ->  Hash  (cost=0.04..0.04 rows=2 width=294) (actual time=0.080..0.080 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=7
+              ->  CTE Scan on property_avg p  (cost=0.00..0.04 rows=2 width=294) (actual time=0.073..0.077 rows=2.00 loops=1)
+                    Storage: Memory  Maximum Storage: 17kB
+                    Buffers: shared hit=7
+Planning Time: 0.361 ms
+Execution Time: 340.226 ms

@@ -1,0 +1,30 @@
+-- =====================================================================================
+-- TEMPLATE — Philly HomeCheck: temporarily remove EXISTING indexes for an honest "before" baseline.
+--
+-- Everything below is commented out on purpose. Fill it in ONLY after you have run
+-- perf/list_indexes.sql and only if the existing indexes already make the heavy queries fast
+-- (i.e. the --label before run shows no query over 15 s). If Q7 / Q9 are already > 15 s with the
+-- current indexes, you do NOT need this file at all.
+--
+-- Rules
+--   * Never drop an index that backs a PRIMARY KEY or UNIQUE constraint (names ending in _pkey /
+--     _key, or indexdef containing UNIQUE). Those are constraints, not optimizations.
+--   * While an index is dropped the live site is slower. Restore it right after the baseline run.
+--   * Keep the exact definitions: copy each indexdef from list_indexes.sql output into PART 2
+--     BEFORE running PART 1.
+--
+-- Order: PART 1 -> node perf/time_queries.js --label before -> PART 2 -> optimize.sql -> --label after
+-- Run a part with psql (-f on a copy that contains only that part) or node perf/run_sql.js <file> --confirm.
+-- =====================================================================================
+
+-- ---------- PART 1: drop (fill in) ---------------------------------------------------
+-- DROP INDEX IF EXISTS public.<existing_spatial_index_on_septa_stops_geog>;
+-- DROP INDEX IF EXISTS public.<existing_index_on_violations_opa_account_num>;
+-- DROP INDEX IF EXISTS public.<other_existing_non_constraint_index>;
+
+-- ---------- PART 2: restore (paste the original indexdef lines, add ';') ------------
+-- CREATE INDEX <existing_spatial_index_on_septa_stops_geog> ON public.septa_stops USING gist (geog);
+-- CREATE INDEX <existing_index_on_violations_opa_account_num> ON public.violations USING btree (opa_account_num);
+-- <paste other indexdef here>;
+-- ANALYZE septa_stops;
+-- ANALYZE violations;

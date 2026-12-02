@@ -1,0 +1,268 @@
+# Q7_high_violation_properties  (GET /high_violation_properties)
+# label: after_indexes
+# feature: Violations page > "Properties with many violations close to transit"
+# params: []  (no parameters; the server runs the full query and caches it)
+# SQL source: routes.js (= snapshot)
+# Wed Dec 02 2026 15:31:41 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH violation_counts AS (
+          SELECT
+              p.parcel_number,
+              p.address_normalized,
+              p.gis_point,
+              COUNT(v.violationnumber) AS violation_count
+          FROM properties AS p
+          JOIN violations AS v
+              ON v.opa_account_num = p.parcel_number
+          WHERE p.gis_point IS NOT NULL
+          GROUP BY
+              p.parcel_number,
+              p.address_normalized,
+              p.gis_point
+      ),
+      above_average AS (
+          SELECT *
+          FROM violation_counts
+          WHERE violation_count > (
+              SELECT AVG(violation_count)
+              FROM violation_counts
+          )
+      ),
+      nearby_stops AS (
+          SELECT
+              a.parcel_number,
+              a.address_normalized,
+              a.violation_count,
+              s.stop_id,
+              ST_Distance(
+                  a.gis_point::geography,
+                  s.geog
+              ) AS distance_meters
+          FROM above_average AS a
+          JOIN septa_stops AS s
+              ON s.geog IS NOT NULL
+              AND ST_DWithin(
+                  a.gis_point::geography,
+                  s.geog,
+                  500
+              )
+      )
+      SELECT
+          parcel_number,
+          address_normalized,
+          violation_count,
+          COUNT(DISTINCT stop_id) AS nearby_stop_count,
+          ROUND(MIN(distance_meters)) AS nearest_stop_meters
+      FROM nearby_stops
+      GROUP BY
+          parcel_number,
+          address_normalized,
+          violation_count
+      ORDER BY
+          violation_count DESC,
+          nearest_stop_meters
+
+
+==================== run 1/3: ok, wall 29855.5 ms, plain query 15745.9 ms / 48371 rows ====================
+Sort  (cost=36481944.91..36482088.28 rows=57348 width=174) (actual time=29657.967..29670.055 rows=48371.00 loops=1)
+  Sort Key: violation_counts.violation_count DESC, (round(min(st_distance((violation_counts.gis_point)::geography, s.geog, true))))
+  Sort Method: external merge  Disk: 3080kB
+  Buffers: shared hit=2085936 read=21327 dirtied=826 written=1924, temp read=1719 written=1720
+  I/O Timings: shared read=14300.998 write=71.974, temp read=161.603 write=52.868
+  CTE violation_counts
+    ->  GroupAggregate  (cost=288.68..146454.51 rows=583600 width=66) (actual time=0.073..17006.657 rows=142821.00 loops=1)
+          Group Key: p.parcel_number
+          Buffers: shared hit=938443 read=21075 dirtied=826 written=1924
+          I/O Timings: shared read=14038.151 write=71.974
+          ->  Merge Join  (cost=288.68..137019.98 rows=719706 width=71) (actual time=0.025..16793.536 rows=711601.00 loops=1)
+                Merge Cond: ((p.parcel_number)::text = (v.opa_account_num)::text)
+                Buffers: shared hit=938443 read=21075 dirtied=826 written=1924
+                I/O Timings: shared read=14038.151 write=71.974
+                ->  Index Scan using properties_pkey on properties p  (cost=0.42..69966.49 rows=583600 width=58) (actual time=0.013..9477.269 rows=583601.00 loops=1)
+                      Filter: (gis_point IS NOT NULL)
+                      Rows Removed by Filter: 104
+                      Index Searches: 1
+                      Buffers: shared hit=611686 read=10815 dirtied=826 written=478
+                      I/O Timings: shared read=8064.442 write=16.699
+                ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..57465.49 rows=730887 width=23) (actual time=0.009..6773.739 rows=719236.00 loops=1)
+                      Index Searches: 1
+                      Buffers: shared hit=326757 read=10260 written=1446
+                      I/O Timings: shared read=5973.708 write=55.275
+  InitPlan 2
+    ->  Aggregate  (cost=13131.00..13131.01 rows=1 width=32) (actual time=17204.004..17204.006 rows=1.00 loops=1)
+          Buffers: shared hit=938426 read=21075 dirtied=826 written=1924, temp written=1333
+          I/O Timings: shared read=14038.151 write=71.974, temp write=43.747
+          ->  CTE Scan on violation_counts violation_counts_1  (cost=0.00..11672.00 rows=583600 width=8) (actual time=0.000..17166.967 rows=142821.00 loops=1)
+                Storage: Disk  Maximum Storage: 10672kB
+                Buffers: shared hit=938426 read=21075 dirtied=826 written=1924, temp written=1333
+                I/O Timings: shared read=14038.151 write=71.974, temp write=43.747
+  ->  GroupAggregate  (cost=13575.11..36312923.26 rows=57348 width=174) (actual time=17293.045..29522.565 rows=48371.00 loops=1)
+        Group Key: violation_counts.parcel_number, violation_counts.violation_count, violation_counts.address_normalized
+        Buffers: shared hit=2085933 read=21327 dirtied=826 written=1924, temp read=1334 written=1334
+        I/O Timings: shared read=14300.998 write=71.974, temp read=146.852 write=43.800
+        ->  Incremental Sort  (cost=13575.11..2748476.21 rows=2682416 width=233) (actual time=17284.679..26639.975 rows=1402844.00 loops=1)
+              Sort Key: violation_counts.parcel_number, violation_counts.violation_count DESC, violation_counts.address_normalized, s.stop_id
+              Presorted Key: violation_counts.parcel_number
+              Full-sort Groups: 31095  Sort Method: quicksort  Average Memory: 30kB  Peak Memory: 30kB
+              Pre-sorted Groups: 1888  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+              Buffers: shared hit=2085933 read=21327 dirtied=826 written=1924, temp read=1334 written=1334
+              I/O Timings: shared read=14300.998 write=71.974, temp read=146.852 write=43.800
+              ->  Nested Loop  (cost=0.40..2531045.69 rows=2682416 width=233) (actual time=17252.161..23377.210 rows=1402844.00 loops=1)
+                    Buffers: shared hit=2085933 read=21327 dirtied=826 written=1924, temp read=1334 written=1334
+                    I/O Timings: shared read=14300.998 write=71.974, temp read=146.852 write=43.800
+                    ->  CTE Scan on violation_counts  (cost=0.00..14590.00 rows=194533 width=190) (actual time=17207.773..17425.613 rows=48456.00 loops=1)
+                          Filter: ((violation_count)::numeric > (InitPlan 2).col1)
+                          Rows Removed by Filter: 94365
+                          Storage: Disk  Maximum Storage: 10672kB
+                          Buffers: shared hit=938443 read=21075 dirtied=826 written=1924, temp read=1334 written=1334
+                          I/O Timings: shared read=14038.151 write=71.974, temp read=146.852 write=43.800
+                    ->  Index Scan using septa_stops_geog_idx on septa_stops s  (cost=0.40..12.93 rows=1 width=43) (actual time=0.029..0.117 rows=28.95 loops=48456)
+                          Index Cond: ((geog && _st_expand((violation_counts.gis_point)::geography, '500'::double precision)) AND (geog IS NOT NULL))
+                          Filter: st_dwithin((violation_counts.gis_point)::geography, geog, '500'::double precision, true)
+                          Rows Removed by Filter: 20
+                          Index Searches: 48456
+                          Buffers: shared hit=1147490 read=252
+                          I/O Timings: shared read=262.847
+Planning:
+  Buffers: shared hit=94 read=6
+  I/O Timings: shared read=6.149
+Planning Time: 45.041 ms
+Execution Time: 29682.437 ms
+
+
+==================== run 2/3: ok, wall 15681 ms, plain query 15742.3 ms / 48371 rows ====================
+Sort  (cost=36481944.91..36482088.28 rows=57348 width=174) (actual time=15557.178..15570.476 rows=48371.00 loops=1)
+  Sort Key: violation_counts.violation_count DESC, (round(min(st_distance((violation_counts.gis_point)::geography, s.geog, true))))
+  Sort Method: external merge  Disk: 3080kB
+  Buffers: shared hit=2051737 read=4707, temp read=1719 written=1720
+  I/O Timings: shared read=2046.209, temp read=63.959 write=46.874
+  CTE violation_counts
+    ->  GroupAggregate  (cost=288.68..146454.51 rows=583600 width=66) (actual time=0.067..3721.094 rows=142821.00 loops=1)
+          Group Key: p.parcel_number
+          Buffers: shared hit=903996 read=4706
+          I/O Timings: shared read=2043.813
+          ->  Merge Join  (cost=288.68..137019.98 rows=719706 width=71) (actual time=0.035..3570.420 rows=711601.00 loops=1)
+                Merge Cond: ((p.parcel_number)::text = (v.opa_account_num)::text)
+                Buffers: shared hit=903996 read=4706
+                I/O Timings: shared read=2043.813
+                ->  Index Scan using properties_pkey on properties p  (cost=0.42..69966.49 rows=583600 width=58) (actual time=0.019..2703.274 rows=583601.00 loops=1)
+                      Filter: (gis_point IS NOT NULL)
+                      Rows Removed by Filter: 104
+                      Index Searches: 1
+                      Buffers: shared hit=568517 read=3168
+                      I/O Timings: shared read=2001.008
+                ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..57465.49 rows=730887 width=23) (actual time=0.011..454.144 rows=719236.00 loops=1)
+                      Index Searches: 1
+                      Buffers: shared hit=335479 read=1538
+                      I/O Timings: shared read=42.805
+  InitPlan 2
+    ->  Aggregate  (cost=13131.00..13131.01 rows=1 width=32) (actual time=3857.918..3857.919 rows=1.00 loops=1)
+          Buffers: shared hit=903979 read=4706, temp written=1333
+          I/O Timings: shared read=2043.813, temp write=38.583
+          ->  CTE Scan on violation_counts violation_counts_1  (cost=0.00..11672.00 rows=583600 width=8) (actual time=0.000..3835.841 rows=142821.00 loops=1)
+                Storage: Disk  Maximum Storage: 10672kB
+                Buffers: shared hit=903979 read=4706, temp written=1333
+                I/O Timings: shared read=2043.813, temp write=38.583
+  ->  GroupAggregate  (cost=13575.11..36312923.26 rows=57348 width=174) (actual time=3885.462..15467.991 rows=48371.00 loops=1)
+        Group Key: violation_counts.parcel_number, violation_counts.violation_count, violation_counts.address_normalized
+        Buffers: shared hit=2051737 read=4707, temp read=1334 written=1334
+        I/O Timings: shared read=2046.209, temp read=49.974 write=38.636
+        ->  Incremental Sort  (cost=13575.11..2748476.21 rows=2682416 width=233) (actual time=3883.273..12611.365 rows=1402844.00 loops=1)
+              Sort Key: violation_counts.parcel_number, violation_counts.violation_count DESC, violation_counts.address_normalized, s.stop_id
+              Presorted Key: violation_counts.parcel_number
+              Full-sort Groups: 31095  Sort Method: quicksort  Average Memory: 30kB  Peak Memory: 30kB
+              Pre-sorted Groups: 1888  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+              Buffers: shared hit=2051737 read=4707, temp read=1334 written=1334
+              I/O Timings: shared read=2046.209, temp read=49.974 write=38.636
+              ->  Nested Loop  (cost=0.40..2531045.69 rows=2682416 width=233) (actual time=3881.833..9417.297 rows=1402844.00 loops=1)
+                    Buffers: shared hit=2051737 read=4707, temp read=1334 written=1334
+                    I/O Timings: shared read=2046.209, temp read=49.974 write=38.636
+                    ->  CTE Scan on violation_counts  (cost=0.00..14590.00 rows=194533 width=190) (actual time=3860.734..3957.418 rows=48456.00 loops=1)
+                          Filter: ((violation_count)::numeric > (InitPlan 2).col1)
+                          Rows Removed by Filter: 94365
+                          Storage: Disk  Maximum Storage: 10672kB
+                          Buffers: shared hit=903996 read=4706, temp read=1334 written=1334
+                          I/O Timings: shared read=2043.813, temp read=49.974 write=38.636
+                    ->  Index Scan using septa_stops_geog_idx on septa_stops s  (cost=0.40..12.93 rows=1 width=43) (actual time=0.026..0.108 rows=28.95 loops=48456)
+                          Index Cond: ((geog && _st_expand((violation_counts.gis_point)::geography, '500'::double precision)) AND (geog IS NOT NULL))
+                          Filter: st_dwithin((violation_counts.gis_point)::geography, geog, '500'::double precision, true)
+                          Rows Removed by Filter: 20
+                          Index Searches: 48456
+                          Buffers: shared hit=1147741 read=1
+                          I/O Timings: shared read=2.396
+Planning:
+  Buffers: shared hit=8 read=32
+  I/O Timings: shared read=22.138
+Planning Time: 27.001 ms
+Execution Time: 15589.042 ms
+
+
+==================== run 3/3: ok, wall 16112.4 ms, plain query 15147.9 ms / 48371 rows ====================
+Sort  (cost=36481944.91..36482088.28 rows=57348 width=174) (actual time=15937.050..15950.459 rows=48371.00 loops=1)
+  Sort Key: violation_counts.violation_count DESC, (round(min(st_distance((violation_counts.gis_point)::geography, s.geog, true))))
+  Sort Method: external merge  Disk: 3080kB
+  Buffers: shared hit=2051700 read=4744, temp read=1719 written=1720
+  I/O Timings: shared read=2235.287, temp read=60.314 write=49.972
+  CTE violation_counts
+    ->  GroupAggregate  (cost=288.68..146454.51 rows=583600 width=66) (actual time=0.066..3980.212 rows=142821.00 loops=1)
+          Group Key: p.parcel_number
+          Buffers: shared hit=903959 read=4743
+          I/O Timings: shared read=2232.745
+          ->  Merge Join  (cost=288.68..137019.98 rows=719706 width=71) (actual time=0.040..3825.498 rows=711601.00 loops=1)
+                Merge Cond: ((p.parcel_number)::text = (v.opa_account_num)::text)
+                Buffers: shared hit=903959 read=4743
+                I/O Timings: shared read=2232.745
+                ->  Index Scan using properties_pkey on properties p  (cost=0.42..69966.49 rows=583600 width=58) (actual time=0.021..2906.367 rows=583601.00 loops=1)
+                      Filter: (gis_point IS NOT NULL)
+                      Rows Removed by Filter: 104
+                      Index Searches: 1
+                      Buffers: shared hit=568480 read=3205
+                      I/O Timings: shared read=2176.631
+                ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..57465.49 rows=730887 width=23) (actual time=0.011..468.963 rows=719236.00 loops=1)
+                      Index Searches: 1
+                      Buffers: shared hit=335479 read=1538
+                      I/O Timings: shared read=56.114
+  InitPlan 2
+    ->  Aggregate  (cost=13131.00..13131.01 rows=1 width=32) (actual time=4114.767..4114.768 rows=1.00 loops=1)
+          Buffers: shared hit=903942 read=4743, temp written=1333
+          I/O Timings: shared read=2232.745, temp write=41.742
+          ->  CTE Scan on violation_counts violation_counts_1  (cost=0.00..11672.00 rows=583600 width=8) (actual time=0.001..4091.629 rows=142821.00 loops=1)
+                Storage: Disk  Maximum Storage: 10672kB
+                Buffers: shared hit=903942 read=4743, temp written=1333
+                I/O Timings: shared read=2232.745, temp write=41.742
+  ->  GroupAggregate  (cost=13575.11..36312923.26 rows=57348 width=174) (actual time=4131.562..15852.794 rows=48371.00 loops=1)
+        Group Key: violation_counts.parcel_number, violation_counts.violation_count, violation_counts.address_normalized
+        Buffers: shared hit=2051700 read=4744, temp read=1334 written=1334
+        I/O Timings: shared read=2235.287, temp read=46.879 write=41.795
+        ->  Incremental Sort  (cost=13575.11..2748476.21 rows=2682416 width=233) (actual time=4131.339..12946.320 rows=1402844.00 loops=1)
+              Sort Key: violation_counts.parcel_number, violation_counts.violation_count DESC, violation_counts.address_normalized, s.stop_id
+              Presorted Key: violation_counts.parcel_number
+              Full-sort Groups: 31095  Sort Method: quicksort  Average Memory: 30kB  Peak Memory: 30kB
+              Pre-sorted Groups: 1888  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+              Buffers: shared hit=2051700 read=4744, temp read=1334 written=1334
+              I/O Timings: shared read=2235.287, temp read=46.879 write=41.795
+              ->  Nested Loop  (cost=0.40..2531045.69 rows=2682416 width=233) (actual time=4130.558..9659.428 rows=1402844.00 loops=1)
+                    Buffers: shared hit=2051700 read=4744, temp read=1334 written=1334
+                    I/O Timings: shared read=2235.287, temp read=46.879 write=41.795
+                    ->  CTE Scan on violation_counts  (cost=0.00..14590.00 rows=194533 width=190) (actual time=4115.653..4210.203 rows=48456.00 loops=1)
+                          Filter: ((violation_count)::numeric > (InitPlan 2).col1)
+                          Rows Removed by Filter: 94365
+                          Storage: Disk  Maximum Storage: 10672kB
+                          Buffers: shared hit=903959 read=4743, temp read=1334 written=1334
+                          I/O Timings: shared read=2232.745, temp read=46.879 write=41.795
+                    ->  Index Scan using septa_stops_geog_idx on septa_stops s  (cost=0.40..12.93 rows=1 width=43) (actual time=0.027..0.107 rows=28.95 loops=48456)
+                          Index Cond: ((geog && _st_expand((violation_counts.gis_point)::geography, '500'::double precision)) AND (geog IS NOT NULL))
+                          Filter: st_dwithin((violation_counts.gis_point)::geography, geog, '500'::double precision, true)
+                          Rows Removed by Filter: 20
+                          Index Searches: 48456
+                          Buffers: shared hit=1147741 read=1
+                          I/O Timings: shared read=2.542
+Planning:
+  Buffers: shared hit=8 read=32
+  I/O Timings: shared read=23.822
+Planning Time: 37.846 ms
+Execution Time: 15968.289 ms

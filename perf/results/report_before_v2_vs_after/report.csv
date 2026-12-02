@@ -1,0 +1,8 @@
+case,route,feature,before_exec_ms_median,after_exec_ms_median,speedup_x,reduction_pct,before_status,after_status
+Q5_resolution_time,GET /resolution_time/:opa_account_num,"Property report > Violations tab > ""How fast problems were resolved""",838.0,369.3,2.3,55.9,ok,ok
+Q6_nearby_incidents_1km,GET /nearby_incidents/:parcel_number,"Property report > ""Crime nearby"" tab (default 1 km)",153.8,9.1,16.9,94.1,ok,ok
+Q6_nearby_incidents_2km,GET /nearby_incidents/:parcel_number,"Property report > ""Crime nearby"" tab (2 km button)",154.6,34.3,4.5,77.8,ok,ok
+Q7_high_violation_properties,GET /high_violation_properties,"Violations page > ""Properties with many violations close to transit""",20310.0,233.8,86.9,98.8,ok,ok
+Q9_high_violation_routes,GET /high_violation_routes,"Transit page > ""Routes that pass the most problem properties""",23516.7,0.2,117583.5,100.0,ok,ok
+Q10_open_violations,GET /open_violations,"Violations page > ""Open violations at an address"" / report ""Open violations""",501.2,0.2,2506.0,100.0,ok,ok
+Q11_compare_properties,GET /compare_properties,Compare page (two homes side by side),1064.9,564.2,1.9,47.0,ok,ok

@@ -1,0 +1,120 @@
+# Q9_high_violation_routes  (GET /high_violation_routes)
+# label: after
+# feature: Transit page > "Routes that pass the most problem properties"
+# params: []  (no parameters; the server runs the full query and caches it)
+# SQL source: routes.js (CHANGED since snapshot)
+# Wed Dec 02 2026 15:44:28 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      SELECT
+          route_id,
+          short_name,
+          long_name,
+          high_violation_properties_served,
+          nearby_stops,
+          DENSE_RANK() OVER (
+              ORDER BY high_violation_properties_served DESC,
+                       nearby_stops DESC
+          ) AS route_rank
+      FROM mv_route_high_violation_stats
+      ORDER BY route_rank, route_id
+
+
+==================== run 1/5: ok, wall 56 ms, plain query 12.3 ms / 138 rows ====================
+Sort  (cost=15.95..16.29 rows=138 width=64) (actual time=0.219..0.227 rows=138.00 loops=1)
+  Sort Key: (dense_rank() OVER w1), route_id
+  Sort Method: quicksort  Memory: 36kB
+  Buffers: shared hit=2
+  ->  WindowAgg  (cost=8.30..11.04 rows=138 width=64) (actual time=0.099..0.180 rows=138.00 loops=1)
+        Window: w1 AS (ORDER BY high_violation_properties_served, nearby_stops ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=2
+        ->  Sort  (cost=8.28..8.63 rows=138 width=56) (actual time=0.091..0.100 rows=138.00 loops=1)
+              Sort Key: high_violation_properties_served DESC, nearby_stops DESC
+              Sort Method: quicksort  Memory: 35kB
+              Buffers: shared hit=2
+              ->  Seq Scan on mv_route_high_violation_stats  (cost=0.00..3.38 rows=138 width=56) (actual time=0.033..0.052 rows=138.00 loops=1)
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=36
+Planning Time: 13.562 ms
+Execution Time: 1.872 ms
+
+
+==================== run 2/5: ok, wall 10.3 ms, plain query 11.5 ms / 138 rows ====================
+Sort  (cost=15.95..16.29 rows=138 width=64) (actual time=0.191..0.199 rows=138.00 loops=1)
+  Sort Key: (dense_rank() OVER w1), route_id
+  Sort Method: quicksort  Memory: 36kB
+  Buffers: shared hit=2
+  ->  WindowAgg  (cost=8.30..11.04 rows=138 width=64) (actual time=0.078..0.157 rows=138.00 loops=1)
+        Window: w1 AS (ORDER BY high_violation_properties_served, nearby_stops ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=2
+        ->  Sort  (cost=8.28..8.63 rows=138 width=56) (actual time=0.072..0.080 rows=138.00 loops=1)
+              Sort Key: high_violation_properties_served DESC, nearby_stops DESC
+              Sort Method: quicksort  Memory: 35kB
+              Buffers: shared hit=2
+              ->  Seq Scan on mv_route_high_violation_stats  (cost=0.00..3.38 rows=138 width=56) (actual time=0.015..0.033 rows=138.00 loops=1)
+                    Buffers: shared hit=2
+Planning Time: 0.081 ms
+Execution Time: 0.234 ms
+
+
+==================== run 3/5: ok, wall 9.4 ms, plain query 12.8 ms / 138 rows ====================
+Sort  (cost=15.95..16.29 rows=138 width=64) (actual time=0.190..0.199 rows=138.00 loops=1)
+  Sort Key: (dense_rank() OVER w1), route_id
+  Sort Method: quicksort  Memory: 36kB
+  Buffers: shared hit=2
+  ->  WindowAgg  (cost=8.30..11.04 rows=138 width=64) (actual time=0.077..0.157 rows=138.00 loops=1)
+        Window: w1 AS (ORDER BY high_violation_properties_served, nearby_stops ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=2
+        ->  Sort  (cost=8.28..8.63 rows=138 width=56) (actual time=0.071..0.079 rows=138.00 loops=1)
+              Sort Key: high_violation_properties_served DESC, nearby_stops DESC
+              Sort Method: quicksort  Memory: 35kB
+              Buffers: shared hit=2
+              ->  Seq Scan on mv_route_high_violation_stats  (cost=0.00..3.38 rows=138 width=56) (actual time=0.015..0.034 rows=138.00 loops=1)
+                    Buffers: shared hit=2
+Planning Time: 0.081 ms
+Execution Time: 0.233 ms
+
+
+==================== run 4/5: ok, wall 11.5 ms, plain query 14.2 ms / 138 rows ====================
+Sort  (cost=15.95..16.29 rows=138 width=64) (actual time=0.193..0.201 rows=138.00 loops=1)
+  Sort Key: (dense_rank() OVER w1), route_id
+  Sort Method: quicksort  Memory: 36kB
+  Buffers: shared hit=2
+  ->  WindowAgg  (cost=8.30..11.04 rows=138 width=64) (actual time=0.079..0.158 rows=138.00 loops=1)
+        Window: w1 AS (ORDER BY high_violation_properties_served, nearby_stops ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=2
+        ->  Sort  (cost=8.28..8.63 rows=138 width=56) (actual time=0.074..0.082 rows=138.00 loops=1)
+              Sort Key: high_violation_properties_served DESC, nearby_stops DESC
+              Sort Method: quicksort  Memory: 35kB
+              Buffers: shared hit=2
+              ->  Seq Scan on mv_route_high_violation_stats  (cost=0.00..3.38 rows=138 width=56) (actual time=0.017..0.035 rows=138.00 loops=1)
+                    Buffers: shared hit=2
+Planning Time: 0.096 ms
+Execution Time: 0.241 ms
+
+
+==================== run 5/5: ok, wall 10.1 ms, plain query 13.7 ms / 138 rows ====================
+Sort  (cost=15.95..16.29 rows=138 width=64) (actual time=0.193..0.201 rows=138.00 loops=1)
+  Sort Key: (dense_rank() OVER w1), route_id
+  Sort Method: quicksort  Memory: 36kB
+  Buffers: shared hit=2
+  ->  WindowAgg  (cost=8.30..11.04 rows=138 width=64) (actual time=0.079..0.158 rows=138.00 loops=1)
+        Window: w1 AS (ORDER BY high_violation_properties_served, nearby_stops ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=2
+        ->  Sort  (cost=8.28..8.63 rows=138 width=56) (actual time=0.073..0.081 rows=138.00 loops=1)
+              Sort Key: high_violation_properties_served DESC, nearby_stops DESC
+              Sort Method: quicksort  Memory: 35kB
+              Buffers: shared hit=2
+              ->  Seq Scan on mv_route_high_violation_stats  (cost=0.00..3.38 rows=138 width=56) (actual time=0.017..0.035 rows=138.00 loops=1)
+                    Buffers: shared hit=2
+Planning Time: 0.081 ms
+Execution Time: 0.236 ms

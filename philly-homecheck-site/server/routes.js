@@ -44,21 +44,36 @@ const paginate = (sql, params, query) => {
   };
 };
 
+const dbError = (res, err) => {
+  console.log(err);
+  res.status(500).json({ error: 'Database error' });
+};
+
 const isNumber = (v) => v !== '' && v !== null && v !== undefined && !Number.isNaN(Number(v));
 
-// Q7 and Q9 take no parameters but scan every property/violation (~20 s each on RDS).
-// Their full result is cached in memory for CACHE_TTL_MS so paging through the
-// table in the client does not re-run the whole query for every page.
+// Q7 and Q9 take no parameters. They read the materialized views from perf/materialized_views.sql
+// (well under a second); without the views they scan every property/violation (~20 s each on RDS).
+// The full result is still cached in memory for CACHE_TTL_MS as a safety net, so paging through
+// the table in the client does not re-run the query for every page.
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const cache = new Map();
 // Requests that arrive while the query is still running share the same pending query
 // instead of each starting another ~20 s scan (several at once can exceed the statement timeout).
 const pending = new Map();
-const cachedRows = async (key, sql) => {
+// 42P01 = undefined_table: the materialized view has not been created (or was rolled back),
+// so run the original query on the base tables instead.
+const queryWithFallback = (sql, fallbackSql) => connection.query(sql).catch(err => {
+  if (fallbackSql && err && err.code === '42P01') {
+    console.log(`materialized view missing (${err.message}); using the original query`);
+    return connection.query(fallbackSql);
+  }
+  throw err;
+});
+const cachedRows = async (key, sql, fallbackSql) => {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.time < CACHE_TTL_MS) return hit.rows;
   if (!pending.has(key)) {
-    pending.set(key, connection.query(sql)
+    pending.set(key, queryWithFallback(sql, fallbackSql)
       .then(data => {
         cache.set(key, { time: Date.now(), rows: data.rows });
         return data.rows;
@@ -112,10 +127,12 @@ const property = async function(req, res) {
       FROM properties
       WHERE parcel_number = $1
     `, [req.params.parcel_number]);
-    res.json(data.rows[0] ?? {});
+    if (!data.rows.length) {
+      return res.status(404).json({ error: 'Property not found' });
+    }
+    res.json(data.rows[0]);
   } catch (err) {
-    console.log(err);
-    res.json({});
+    dbError(res, err);
   }
 }
 
@@ -140,8 +157,7 @@ const properties = async function(req, res) {
     const data = await connection.query(sql, params);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -161,8 +177,7 @@ const property_violations = async function(req, res) {
     `, [req.params.opa_account_num]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -185,46 +200,45 @@ const incident_categories = async function(req, res) {
     `, [startDate]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
 // Route 5 (Q5, complex): GET /resolution_time/:opa_account_num
-// Property-level average resolution time per category compared with the citywide average
+// Property-level average resolution time per category compared with the citywide average.
+// The property's own violations are read through the opa_account_num index, and the citywide average
+// is computed only for the categories this property has (index-only scan on perf_violations_resolved_cover),
+// instead of materializing every resolved violation in a CTE first. Same result, ~2.5x faster.
 const resolution_time = async function(req, res) {
   try {
     const data = await connection.query(`
-      WITH valid_violations AS (
-          SELECT
-              opa_account_num,
-              category,
-              EXTRACT(
-                  EPOCH FROM (
-                      violationresolutiondate - violationdate
-                  )
-              ) / 86400.0 AS resolution_days
-          FROM Violations
-          WHERE violationresolutiondate IS NOT NULL
-            AND violationdate IS NOT NULL
-            AND violationresolutiondate >= violationdate
-      ),
-      city_avg AS (
-          SELECT
-              category,
-              AVG(resolution_days) AS city_avg_days
-          FROM valid_violations
-          GROUP BY category
-      ),
-      property_avg AS (
+      WITH property_avg AS (
           SELECT
               opa_account_num,
               category,
               COUNT(*) AS violations_with_resolution_time,
-              AVG(resolution_days) AS property_avg_days
-          FROM valid_violations
+              AVG(
+                  EXTRACT(EPOCH FROM (violationresolutiondate - violationdate)) / 86400.0
+              ) AS property_avg_days
+          FROM violations
           WHERE opa_account_num = $1
+            AND violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
           GROUP BY opa_account_num, category
+      ),
+      city_avg AS (
+          SELECT
+              category,
+              AVG(
+                  EXTRACT(EPOCH FROM (violationresolutiondate - violationdate)) / 86400.0
+              ) AS city_avg_days
+          FROM violations
+          WHERE category IN (SELECT category FROM property_avg)
+            AND violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
+          GROUP BY category
       )
       SELECT
           p.opa_account_num,
@@ -252,8 +266,7 @@ const resolution_time = async function(req, res) {
     `, [req.params.opa_account_num]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -290,15 +303,13 @@ const nearby_incidents = async function(req, res) {
     `, [req.params.parcel_number, Number(radius)]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
-// Route 7 (Q7, complex): GET /high_violation_properties[?page=1&page_size=10]
-// Properties with above-average violation counts that have a SEPTA stop within 500 m
-const high_violation_properties = async function(req, res) {
-  const sql = `
+// Original Q7 SQL (computes everything from the base tables, ~20 s). Used only when the
+// materialized views from perf/materialized_views.sql are missing, so the route keeps working.
+const Q7_LEGACY_SQL = `
       WITH violation_counts AS (
           SELECT
               p.parcel_number,
@@ -354,14 +365,37 @@ const high_violation_properties = async function(req, res) {
           violation_count
       ORDER BY
           violation_count DESC,
-          nearest_stop_meters`;
+          nearest_stop_meters,
+          parcel_number`;
+
+// Route 7 (Q7, complex): GET /high_violation_properties[?page=1&page_size=10]
+// Properties with above-average violation counts that have a SEPTA stop within 500 m.
+// Reads mv_property_violation_stats (per-property violation count, stops within 500 m and nearest
+// stop, precomputed by perf/materialized_views.sql). parcel_number breaks ties so the order is stable.
+const high_violation_properties = async function(req, res) {
+  const sql = `
+      SELECT
+          parcel_number,
+          address_normalized,
+          violation_count,
+          nearby_stop_count,
+          nearest_stop_meters
+      FROM mv_property_violation_stats
+      WHERE nearby_stop_count > 0
+        AND violation_count > (
+            SELECT AVG(violation_count)
+            FROM mv_property_violation_stats
+        )
+      ORDER BY
+          violation_count DESC,
+          nearest_stop_meters,
+          parcel_number`;
 
   try {
-    const rows = await cachedRows('q7', sql);
+    const rows = await cachedRows('q7', sql, Q7_LEGACY_SQL);
     res.json(pageRows(rows, req.query));
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -381,15 +415,13 @@ const stop_routes = async function(req, res) {
     `, [req.params.stop_id]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
-// Route 9 (Q9, complex): GET /high_violation_routes[?page=1&page_size=10]
-// SEPTA routes serving stops within 750 m of top-10% violation properties, ranked
-const high_violation_routes = async function(req, res) {
-  const sql = `
+// Original Q9 SQL (computes everything from the base tables, ~20 s). Used only when the
+// materialized views from perf/materialized_views.sql are missing, so the route keeps working.
+const Q9_LEGACY_SQL = `
       WITH property_violation_counts AS (
           SELECT
               p.parcel_number,
@@ -449,12 +481,30 @@ const high_violation_routes = async function(req, res) {
       FROM route_counts
       ORDER BY route_rank, route_id`;
 
+// Route 9 (Q9, complex): GET /high_violation_routes[?page=1&page_size=10]
+// SEPTA routes serving stops within 750 m of top-10% violation properties, ranked.
+// Reads mv_route_high_violation_stats (one row per route, precomputed by perf/materialized_views.sql);
+// only the DENSE_RANK runs per request.
+const high_violation_routes = async function(req, res) {
+  const sql = `
+      SELECT
+          route_id,
+          short_name,
+          long_name,
+          high_violation_properties_served,
+          nearby_stops,
+          DENSE_RANK() OVER (
+              ORDER BY high_violation_properties_served DESC,
+                       nearby_stops DESC
+          ) AS route_rank
+      FROM mv_route_high_violation_stats
+      ORDER BY route_rank, route_id`;
+
   try {
-    const rows = await cachedRows('q9', sql);
+    const rows = await cachedRows('q9', sql, Q9_LEGACY_SQL);
     res.json(pageRows(rows, req.query));
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -500,8 +550,7 @@ const open_violations = async function(req, res) {
     `, [address]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -553,8 +602,7 @@ const search_properties = async function(req, res) {
     `, [escapeLike(address), limit]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -593,8 +641,7 @@ const search_stops = async function(req, res) {
     `, [escapeLike(name), limit]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -634,8 +681,7 @@ const nearby_stops = async function(req, res) {
     `, [req.params.parcel_number, Number(radius), limit]);
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 
@@ -806,8 +852,7 @@ const compare_properties = async function(req, res) {
     }
     res.json(data.rows);
   } catch (err) {
-    console.log(err);
-    res.json([]);
+    dbError(res, err);
   }
 }
 

@@ -1,0 +1,134 @@
+# Q7_high_violation_properties  (GET /high_violation_properties)
+# label: after
+# feature: Violations page > "Properties with many violations close to transit"
+# params: []  (no parameters; the server runs the full query and caches it)
+# SQL source: routes.js (CHANGED since snapshot)
+# Wed Dec 02 2026 15:44:24 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      SELECT
+          parcel_number,
+          address_normalized,
+          violation_count,
+          nearby_stop_count,
+          nearest_stop_meters
+      FROM mv_property_violation_stats
+      WHERE nearby_stop_count > 0
+        AND violation_count > (
+            SELECT AVG(violation_count)
+            FROM mv_property_violation_stats
+        )
+      ORDER BY
+          violation_count DESC,
+          nearest_stop_meters,
+          parcel_number
+
+
+==================== run 1/5: ok, wall 883.8 ms, plain query 557.2 ms / 48371 rows ====================
+Sort  (cost=11324.79..11443.49 rows=47478 width=50) (actual time=655.572..680.826 rows=48371.00 loops=1)
+  Sort Key: mv_property_violation_stats.violation_count DESC, mv_property_violation_stats.nearest_stop_meters, mv_property_violation_stats.parcel_number
+  Sort Method: external merge  Disk: 3072kB
+  Buffers: shared hit=2112, temp read=384 written=385
+  I/O Timings: temp read=16.092 write=13.124
+  InitPlan 1
+    ->  Aggregate  (cost=3153.57..3153.58 rows=1 width=32) (actual time=32.339..32.340 rows=1.00 loops=1)
+          Buffers: shared hit=125
+          ->  Index Only Scan using mv_pvs_count on mv_property_violation_stats mv_property_violation_stats_1  (cost=0.29..2796.51 rows=142821 width=8) (actual time=2.132..21.890 rows=142821.00 loops=1)
+                Heap Fetches: 74
+                Index Searches: 1
+                Buffers: shared hit=125
+  ->  Seq Scan on mv_property_violation_stats  (cost=0.00..4483.37 rows=47478 width=50) (actual time=32.373..468.664 rows=48371.00 loops=1)
+        Filter: ((nearby_stop_count > 0) AND ((violation_count)::numeric > (InitPlan 1).col1))
+        Rows Removed by Filter: 94450
+        Buffers: shared hit=2109
+Planning:
+  Buffers: shared hit=98
+Planning Time: 5.636 ms
+Execution Time: 710.848 ms
+
+
+==================== run 2/5: ok, wall 342.1 ms, plain query 455.1 ms / 48371 rows ====================
+Sort  (cost=11324.79..11443.49 rows=47478 width=50) (actual time=199.292..213.108 rows=48371.00 loops=1)
+  Sort Key: mv_property_violation_stats.violation_count DESC, mv_property_violation_stats.nearest_stop_meters, mv_property_violation_stats.parcel_number
+  Sort Method: external merge  Disk: 3072kB
+  Buffers: shared hit=2109, temp read=384 written=385
+  I/O Timings: temp read=11.015 write=5.989
+  InitPlan 1
+    ->  Aggregate  (cost=3153.57..3153.58 rows=1 width=32) (actual time=24.809..24.811 rows=1.00 loops=1)
+          Buffers: shared hit=125
+          ->  Index Only Scan using mv_pvs_count on mv_property_violation_stats mv_property_violation_stats_1  (cost=0.29..2796.51 rows=142821 width=8) (actual time=0.954..12.844 rows=142821.00 loops=1)
+                Heap Fetches: 74
+                Index Searches: 1
+                Buffers: shared hit=125
+  ->  Seq Scan on mv_property_violation_stats  (cost=0.00..4483.37 rows=47478 width=50) (actual time=27.802..71.623 rows=48371.00 loops=1)
+        Filter: ((nearby_stop_count > 0) AND ((violation_count)::numeric > (InitPlan 1).col1))
+        Rows Removed by Filter: 94450
+        Buffers: shared hit=2109
+Planning Time: 20.624 ms
+Execution Time: 233.846 ms
+
+
+==================== run 3/5: ok, wall 391.5 ms, plain query 407.7 ms / 48371 rows ====================
+Sort  (cost=11324.79..11443.49 rows=47478 width=50) (actual time=200.291..212.959 rows=48371.00 loops=1)
+  Sort Key: mv_property_violation_stats.violation_count DESC, mv_property_violation_stats.nearest_stop_meters, mv_property_violation_stats.parcel_number
+  Sort Method: external merge  Disk: 3072kB
+  Buffers: shared hit=2109, temp read=384 written=385
+  I/O Timings: temp read=7.239 write=5.804
+  InitPlan 1
+    ->  Aggregate  (cost=3153.57..3153.58 rows=1 width=32) (actual time=26.239..26.242 rows=1.00 loops=1)
+          Buffers: shared hit=125
+          ->  Index Only Scan using mv_pvs_count on mv_property_violation_stats mv_property_violation_stats_1  (cost=0.29..2796.51 rows=142821 width=8) (actual time=3.065..15.153 rows=142821.00 loops=1)
+                Heap Fetches: 74
+                Index Searches: 1
+                Buffers: shared hit=125
+  ->  Seq Scan on mv_property_violation_stats  (cost=0.00..4483.37 rows=47478 width=50) (actual time=36.061..70.721 rows=48371.00 loops=1)
+        Filter: ((nearby_stop_count > 0) AND ((violation_count)::numeric > (InitPlan 1).col1))
+        Rows Removed by Filter: 94450
+        Buffers: shared hit=2109
+Planning Time: 39.928 ms
+Execution Time: 241.050 ms
+
+
+==================== run 4/5: ok, wall 287.7 ms, plain query 312 ms / 48371 rows ====================
+Sort  (cost=11324.79..11443.49 rows=47478 width=50) (actual time=167.994..180.723 rows=48371.00 loops=1)
+  Sort Key: mv_property_violation_stats.violation_count DESC, mv_property_violation_stats.nearest_stop_meters, mv_property_violation_stats.parcel_number
+  Sort Method: external merge  Disk: 3072kB
+  Buffers: shared hit=2109, temp read=384 written=385
+  I/O Timings: temp read=3.263 write=6.486
+  InitPlan 1
+    ->  Aggregate  (cost=3153.57..3153.58 rows=1 width=32) (actual time=25.172..25.174 rows=1.00 loops=1)
+          Buffers: shared hit=125
+          ->  Index Only Scan using mv_pvs_count on mv_property_violation_stats mv_property_violation_stats_1  (cost=0.29..2796.51 rows=142821 width=8) (actual time=1.510..14.078 rows=142821.00 loops=1)
+                Heap Fetches: 74
+                Index Searches: 1
+                Buffers: shared hit=125
+  ->  Seq Scan on mv_property_violation_stats  (cost=0.00..4483.37 rows=47478 width=50) (actual time=25.888..57.889 rows=48371.00 loops=1)
+        Filter: ((nearby_stop_count > 0) AND ((violation_count)::numeric > (InitPlan 1).col1))
+        Rows Removed by Filter: 94450
+        Buffers: shared hit=2109
+Planning Time: 15.367 ms
+Execution Time: 196.631 ms
+
+
+==================== run 5/5: ok, wall 279.3 ms, plain query 300.9 ms / 48371 rows ====================
+Sort  (cost=11324.79..11443.49 rows=47478 width=50) (actual time=158.303..171.047 rows=48371.00 loops=1)
+  Sort Key: mv_property_violation_stats.violation_count DESC, mv_property_violation_stats.nearest_stop_meters, mv_property_violation_stats.parcel_number
+  Sort Method: external merge  Disk: 3072kB
+  Buffers: shared hit=2109, temp read=384 written=385
+  I/O Timings: temp read=0.855 write=6.114
+  InitPlan 1
+    ->  Aggregate  (cost=3153.57..3153.58 rows=1 width=32) (actual time=22.987..22.988 rows=1.00 loops=1)
+          Buffers: shared hit=125
+          ->  Index Only Scan using mv_pvs_count on mv_property_violation_stats mv_property_violation_stats_1  (cost=0.29..2796.51 rows=142821 width=8) (actual time=0.534..12.507 rows=142821.00 loops=1)
+                Heap Fetches: 74
+                Index Searches: 1
+                Buffers: shared hit=125
+  ->  Seq Scan on mv_property_violation_stats  (cost=0.00..4483.37 rows=47478 width=50) (actual time=23.031..54.805 rows=48371.00 loops=1)
+        Filter: ((nearby_stop_count > 0) AND ((violation_count)::numeric > (InitPlan 1).col1))
+        Rows Removed by Filter: 94450
+        Buffers: shared hit=2109
+Planning Time: 17.612 ms
+Execution Time: 185.822 ms

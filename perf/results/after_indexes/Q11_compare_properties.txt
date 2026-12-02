@@ -1,0 +1,590 @@
+# Q11_compare_properties  (GET /compare_properties)
+# label: after_indexes
+# feature: Compare page (two homes side by side)
+# params: ["886760975","033185300"]  (README example pair (large institutional parcel vs. row house))
+# SQL source: routes.js (= snapshot)
+# Wed Dec 02 2026 15:35:57 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH selected AS (
+          SELECT
+              CASE WHEN p.parcel_number = $1 THEN 'A' ELSE 'B' END AS side,
+              p.parcel_number,
+              LPAD(p.parcel_number, 9, '0') AS opa_account_num,
+              p.address_normalized,
+              p.zip_code,
+              p.market_value,
+              p.year_built,
+              p.number_of_bedrooms,
+              p.number_of_bathrooms,
+              p.gis_point
+          FROM properties AS p
+          WHERE p.parcel_number IN ($1, $2)
+      ),
+
+      city_resolution AS (
+          SELECT AVG(
+                     EXTRACT(EPOCH FROM (violationresolutiondate - violationdate)) / 86400.0
+                 ) AS city_avg_days
+          FROM violations
+          WHERE violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
+      ),
+
+      violation_stats AS (
+          SELECT
+              s.parcel_number,
+              COUNT(v.violationnumber) AS total_violations,
+              COUNT(*) FILTER (WHERE v.violationstatus = 'OPEN') AS open_violations,
+              AVG(
+                  EXTRACT(EPOCH FROM (v.violationresolutiondate - v.violationdate)) / 86400.0
+              ) FILTER (WHERE v.violationresolutiondate >= v.violationdate) AS avg_resolution_days,
+              MAX(v.violationdate) AS latest_violation_date
+          FROM selected AS s
+          LEFT JOIN violations AS v
+              ON v.opa_account_num = s.opa_account_num
+          GROUP BY s.parcel_number
+      ),
+
+      nearby_incident_categories AS (
+          SELECT
+              s.parcel_number,
+              i.offense_category,
+              COUNT(*) AS incident_count
+          FROM selected AS s
+          JOIN incidents AS i
+              ON i.geog IS NOT NULL
+              AND ST_DWithin(s.gis_point::geography, i.geog, 1000)
+          GROUP BY s.parcel_number, i.offense_category
+      ),
+
+      incident_stats AS (
+          SELECT
+              parcel_number,
+              SUM(incident_count)::INTEGER AS incidents_within_1km,
+              (ARRAY_AGG(offense_category ORDER BY incident_count DESC, offense_category))[1]
+                  AS top_offense_category,
+              MAX(incident_count) AS top_offense_count
+          FROM nearby_incident_categories
+          GROUP BY parcel_number
+      ),
+
+      stop_stats AS (
+          SELECT
+              s.parcel_number,
+              COUNT(st.stop_id) AS stops_within_500m
+          FROM selected AS s
+          JOIN septa_stops AS st
+              ON st.geog IS NOT NULL
+              AND ST_DWithin(s.gis_point::geography, st.geog, 500)
+          GROUP BY s.parcel_number
+      ),
+
+      combined AS (
+          SELECT
+              s.side,
+              s.parcel_number,
+              s.address_normalized,
+              s.zip_code,
+              s.market_value,
+              s.year_built,
+              s.number_of_bedrooms,
+              s.number_of_bathrooms,
+              COALESCE(vs.total_violations, 0) AS total_violations,
+              COALESCE(vs.open_violations, 0) AS open_violations,
+              ROUND(vs.avg_resolution_days::NUMERIC, 2) AS avg_resolution_days,
+              ROUND(cr.city_avg_days::NUMERIC, 2) AS city_avg_resolution_days,
+              vs.latest_violation_date,
+              CASE WHEN s.gis_point IS NULL THEN NULL
+                   ELSE COALESCE(ist.incidents_within_1km, 0) END AS incidents_within_1km,
+              ist.top_offense_category,
+              ist.top_offense_count,
+              CASE WHEN s.gis_point IS NULL THEN NULL
+                   ELSE COALESCE(ss.stops_within_500m, 0) END AS stops_within_500m,
+              ns.stop_name AS nearest_stop_name,
+              ns.distance_meters AS nearest_stop_meters
+          FROM selected AS s
+          CROSS JOIN city_resolution AS cr
+          LEFT JOIN violation_stats AS vs ON vs.parcel_number = s.parcel_number
+          LEFT JOIN incident_stats AS ist ON ist.parcel_number = s.parcel_number
+          LEFT JOIN stop_stats AS ss ON ss.parcel_number = s.parcel_number
+          -- Nearest stop served by at least one route (KNN search on the GiST index)
+          LEFT JOIN LATERAL (
+              SELECT
+                  st.stop_name,
+                  ROUND(ST_Distance(s.gis_point::geography, st.geog)) AS distance_meters
+              FROM septa_stops AS st
+              WHERE st.geog IS NOT NULL
+                AND EXISTS (SELECT 1 FROM stop_routes AS sr WHERE sr.stop_id = st.stop_id)
+              ORDER BY st.geog <-> s.gis_point::geography
+              LIMIT 1
+          ) AS ns ON s.gis_point IS NOT NULL
+      )
+
+      SELECT
+          c.*,
+          ROUND(c.avg_resolution_days - c.city_avg_resolution_days, 2) AS resolution_vs_city_days,
+          c.market_value - o.market_value AS value_difference,
+          CASE WHEN c.total_violations < o.total_violations THEN 'Fewer'
+               WHEN c.total_violations > o.total_violations THEN 'More'
+               ELSE 'Same' END AS violations_vs_other,
+          CASE WHEN c.open_violations < o.open_violations THEN 'Fewer'
+               WHEN c.open_violations > o.open_violations THEN 'More'
+               ELSE 'Same' END AS open_violations_vs_other,
+          CASE WHEN c.incidents_within_1km IS NULL OR o.incidents_within_1km IS NULL THEN NULL
+               WHEN c.incidents_within_1km < o.incidents_within_1km THEN 'Fewer'
+               WHEN c.incidents_within_1km > o.incidents_within_1km THEN 'More'
+               ELSE 'Same' END AS incidents_vs_other,
+          CASE WHEN c.stops_within_500m IS NULL OR o.stops_within_500m IS NULL THEN NULL
+               WHEN c.stops_within_500m > o.stops_within_500m THEN 'More'
+               WHEN c.stops_within_500m < o.stops_within_500m THEN 'Fewer'
+               ELSE 'Same' END AS stops_vs_other
+      FROM combined AS c
+      JOIN combined AS o
+          ON o.side <> c.side
+      ORDER BY c.side
+
+
+==================== run 1/3: ok, wall 1168.6 ms, plain query 679.6 ms / 2 rows ====================
+Sort  (cost=16199.75..16199.75 rows=2 width=630) (actual time=1003.530..1019.637 rows=2.00 loops=1)
+  Sort Key: c.side
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=10788 read=1537
+  I/O Timings: shared read=219.564
+  CTE selected
+    ->  Index Scan using properties_pkey on properties p  (cost=0.42..16.89 rows=2 width=146) (actual time=3.407..3.426 rows=2.00 loops=1)
+          Index Cond: ((parcel_number)::text = ANY ('{886760975,033185300}'::text[]))
+          Index Searches: 2
+          Buffers: shared hit=7 read=1
+          I/O Timings: shared read=0.645
+  CTE combined
+    ->  Nested Loop  (cost=16152.24..16182.64 rows=2 width=431) (actual time=1000.395..1018.868 rows=2.00 loops=1)
+          Buffers: shared hit=10788 read=1537
+          I/O Timings: shared read=219.564
+          ->  Finalize Aggregate  (cost=15617.13..15617.14 rows=1 width=32) (actual time=651.961..668.044 rows=1.00 loops=1)
+                Buffers: shared hit=10067
+                ->  Gather  (cost=15616.91..15617.12 rows=2 width=32) (actual time=642.090..667.619 rows=3.00 loops=1)
+                      Workers Planned: 2
+                      Workers Launched: 2
+                      Buffers: shared hit=10067
+                      ->  Partial Aggregate  (cost=14616.91..14616.92 rows=1 width=32) (actual time=475.048..475.049 rows=1.00 loops=3)
+                            Buffers: shared hit=10067
+                            ->  Parallel Seq Scan on violations  (cost=0.00..13873.70 rows=74320 width=16) (actual time=0.197..413.360 rows=178547.00 loops=3)
+                                  Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                                  Rows Removed by Filter: 65082
+                                  Buffers: shared hit=10067
+          ->  Nested Loop Left Join  (cost=535.11..565.47 rows=2 width=431) (actual time=347.237..349.622 rows=2.00 loops=1)
+                Join Filter: (s.gis_point IS NOT NULL)
+                Buffers: shared hit=721 read=1537
+                I/O Timings: shared read=219.564
+                ->  Hash Left Join  (cost=534.55..537.71 rows=2 width=398) (actual time=345.626..347.845 rows=2.00 loops=1)
+                      Hash Cond: ((s.parcel_number)::text = (ss.parcel_number)::text)
+                      Buffers: shared hit=707 read=1537
+                      I/O Timings: shared read=219.564
+                      ->  Merge Left Join  (cost=492.44..495.59 rows=2 width=390) (actual time=343.103..345.314 rows=2.00 loops=1)
+                            Merge Cond: ((s.parcel_number)::text = (nearby_incident_categories.parcel_number)::text)
+                            Buffers: shared hit=684 read=1537
+                            I/O Timings: shared read=219.564
+                            ->  Merge Left Join  (cost=88.12..88.77 rows=2 width=346) (actual time=8.537..10.717 rows=2.00 loops=1)
+                                  Merge Cond: ((s.parcel_number)::text = (s_1.parcel_number)::text)
+                                  Buffers: shared hit=23 read=2
+                                  I/O Timings: shared read=1.294
+                                  ->  Sort  (cost=0.05..0.06 rows=2 width=290) (actual time=4.433..4.435 rows=2.00 loops=1)
+                                        Sort Key: s.parcel_number
+                                        Sort Method: quicksort  Memory: 25kB
+                                        Buffers: shared hit=7 read=1
+                                        I/O Timings: shared read=0.645
+                                        ->  CTE Scan on selected s  (cost=0.00..0.04 rows=2 width=290) (actual time=3.414..3.434 rows=2.00 loops=1)
+                                              Storage: Memory  Maximum Storage: 17kB
+                                              Buffers: shared hit=7 read=1
+                                              I/O Timings: shared read=0.645
+                                  ->  GroupAggregate  (cost=88.07..88.67 rows=2 width=174) (actual time=4.099..6.269 rows=2.00 loops=1)
+                                        Group Key: s_1.parcel_number
+                                        Buffers: shared hit=16 read=1
+                                        I/O Timings: shared read=0.650
+                                        ->  Sort  (cost=88.07..88.12 rows=21 width=155) (actual time=3.177..3.188 rows=82.00 loops=1)
+                                              Sort Key: s_1.parcel_number
+                                              Sort Method: quicksort  Memory: 29kB
+                                              Buffers: shared hit=16 read=1
+                                              I/O Timings: shared read=0.650
+                                              ->  Nested Loop Left Join  (cost=4.50..87.60 rows=21 width=155) (actual time=3.064..3.146 rows=82.00 loops=1)
+                                                    Buffers: shared hit=16 read=1
+                                                    I/O Timings: shared read=0.650
+                                                    ->  CTE Scan on selected s_1  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..0.002 rows=2.00 loops=1)
+                                                          Storage: Memory  Maximum Storage: 17kB
+                                                    ->  Bitmap Heap Scan on violations v  (cost=4.50..43.68 rows=10 width=47) (actual time=1.539..1.557 rows=41.00 loops=2)
+                                                          Recheck Cond: ((opa_account_num)::text = s_1.opa_account_num)
+                                                          Heap Blocks: exact=11
+                                                          Buffers: shared hit=16 read=1
+                                                          I/O Timings: shared read=0.650
+                                                          ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=1.171..1.171 rows=41.00 loops=2)
+                                                                Index Cond: ((opa_account_num)::text = s_1.opa_account_num)
+                                                                Index Searches: 2
+                                                                Buffers: shared hit=5 read=1
+                                                                I/O Timings: shared read=0.650
+                            ->  GroupAggregate  (cost=404.33..406.07 rows=58 width=162) (actual time=334.553..334.577 rows=2.00 loops=1)
+                                  Group Key: nearby_incident_categories.parcel_number
+                                  Buffers: shared hit=661 read=1535
+                                  I/O Timings: shared read=218.269
+                                  ->  Sort  (cost=404.33..404.47 rows=58 width=142) (actual time=330.220..330.230 rows=46.00 loops=1)
+                                        Sort Key: nearby_incident_categories.parcel_number, nearby_incident_categories.incident_count DESC, nearby_incident_categories.offense_category
+                                        Sort Method: quicksort  Memory: 27kB
+                                        Buffers: shared hit=661 read=1535
+                                        I/O Timings: shared read=218.269
+                                        ->  Subquery Scan on nearby_incident_categories  (cost=401.47..402.63 rows=58 width=142) (actual time=324.943..324.961 rows=46.00 loops=1)
+                                              Buffers: shared hit=661 read=1535
+                                              I/O Timings: shared read=218.269
+                                              ->  HashAggregate  (cost=401.47..402.05 rows=58 width=142) (actual time=324.942..324.953 rows=46.00 loops=1)
+                                                    Group Key: s_2.parcel_number, i.offense_category
+                                                    Batches: 1  Memory Usage: 32kB
+                                                    Buffers: shared hit=661 read=1535
+                                                    I/O Timings: shared read=218.269
+                                                    ->  Nested Loop  (cost=4.53..399.66 rows=241 width=134) (actual time=85.681..318.502 rows=2138.00 loops=1)
+                                                          Buffers: shared hit=661 read=1535
+                                                          I/O Timings: shared read=218.269
+                                                          ->  CTE Scan on selected s_2  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..1.573 rows=2.00 loops=1)
+                                                                Storage: Memory  Maximum Storage: 17kB
+                                                          ->  Bitmap Heap Scan on incidents i  (cost=4.53..199.69 rows=12 width=48) (actual time=59.243..155.043 rows=1069.00 loops=2)
+                                                                Recheck Cond: (geog IS NOT NULL)
+                                                                Filter: st_dwithin((s_2.gis_point)::geography, geog, '1000'::double precision, true)
+                                                                Rows Removed by Filter: 881
+                                                                Heap Blocks: exact=2081
+                                                                Buffers: shared hit=661 read=1535
+                                                                I/O Timings: shared read=218.269
+                                                                ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.53 rows=12 width=0) (actual time=37.397..37.397 rows=1950.00 loops=2)
+                                                                      Index Cond: ((geog && _st_expand((s_2.gis_point)::geography, '1000'::double precision)) AND (geog IS NOT NULL))
+                                                                      Index Searches: 2
+                                                                      Buffers: shared hit=20 read=95
+                                                                      I/O Timings: shared read=69.358
+                      ->  Hash  (cost=42.08..42.08 rows=2 width=126) (actual time=2.505..2.508 rows=2.00 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                            Buffers: shared hit=23
+                            ->  Subquery Scan on ss  (cost=42.04..42.08 rows=2 width=126) (actual time=2.500..2.503 rows=2.00 loops=1)
+                                  Buffers: shared hit=23
+                                  ->  HashAggregate  (cost=42.04..42.06 rows=2 width=126) (actual time=2.498..2.500 rows=2.00 loops=1)
+                                        Group Key: s_3.parcel_number
+                                        Batches: 1  Memory Usage: 32kB
+                                        Buffers: shared hit=23
+                                        ->  Nested Loop  (cost=0.40..41.90 rows=28 width=129) (actual time=2.318..2.477 rows=42.00 loops=1)
+                                              Buffers: shared hit=23
+                                              ->  CTE Scan on selected s_3  (cost=0.00..0.04 rows=2 width=150) (actual time=0.002..0.003 rows=2.00 loops=1)
+                                                    Storage: Memory  Maximum Storage: 17kB
+                                              ->  Index Scan using septa_stops_geog_idx on septa_stops st  (cost=0.40..20.92 rows=1 width=43) (actual time=1.169..1.225 rows=21.00 loops=2)
+                                                    Index Cond: ((geog && _st_expand((s_3.gis_point)::geography, '500'::double precision)) AND (geog IS NOT NULL))
+                                                    Filter: st_dwithin((s_3.gis_point)::geography, geog, '500'::double precision, true)
+                                                    Rows Removed by Filter: 10
+                                                    Index Searches: 2
+                                                    Buffers: shared hit=23
+                ->  Limit  (cost=0.56..13.86 rows=1 width=41) (actual time=0.883..0.884 rows=1.00 loops=2)
+                      Buffers: shared hit=14
+                      ->  Nested Loop Semi Join  (cost=0.56..163750.75 rows=12316 width=41) (actual time=0.882..0.883 rows=1.00 loops=2)
+                            Buffers: shared hit=14
+                            ->  Index Scan using septa_stops_geog_idx on septa_stops st_1  (cost=0.28..1408.06 rows=13789 width=68) (actual time=0.501..0.501 rows=1.00 loops=2)
+                                  Index Cond: (geog IS NOT NULL)
+                                  Order By: (geog <-> (s.gis_point)::geography)
+                                  Index Searches: 2
+                                  Buffers: shared hit=7
+                            ->  Index Only Scan using stop_routes_pkey on stop_routes sr  (cost=0.29..0.39 rows=2 width=9) (actual time=0.033..0.033 rows=1.00 loops=2)
+                                  Index Cond: (stop_id = (st_1.stop_id)::text)
+                                  Heap Fetches: 2
+                                  Index Searches: 2
+                                  Buffers: shared hit=7
+  ->  Nested Loop  (cost=0.00..0.21 rows=2 width=630) (actual time=1003.512..1003.522 rows=2.00 loops=1)
+        Join Filter: (o.side <> c.side)
+        Rows Removed by Join Filter: 2
+        Buffers: shared hit=10788 read=1537
+        I/O Timings: shared read=219.564
+        ->  CTE Scan on combined c  (cost=0.00..0.04 rows=2 width=438) (actual time=1000.401..1000.402 rows=2.00 loops=1)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=10782 read=1537
+              I/O Timings: shared read=219.564
+        ->  CTE Scan on combined o  (cost=0.00..0.04 rows=2 width=78) (actual time=0.000..1.189 rows=2.00 loops=2)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=49 read=14 dirtied=4
+  I/O Timings: shared read=8.710
+Planning Time: 20.785 ms
+Execution Time: 1030.811 ms
+
+
+==================== run 2/3: ok, wall 735.8 ms, plain query 1045 ms / 2 rows ====================
+Sort  (cost=16199.75..16199.75 rows=2 width=630) (actual time=384.626..486.455 rows=2.00 loops=1)
+  Sort Key: c.side
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=12325
+  CTE selected
+    ->  Index Scan using properties_pkey on properties p  (cost=0.42..16.89 rows=2 width=146) (actual time=3.216..3.246 rows=2.00 loops=1)
+          Index Cond: ((parcel_number)::text = ANY ('{886760975,033185300}'::text[]))
+          Index Searches: 2
+          Buffers: shared hit=8
+  CTE combined
+    ->  Nested Loop  (cost=16152.24..16182.64 rows=2 width=431) (actual time=377.756..485.895 rows=2.00 loops=1)
+          Buffers: shared hit=12325
+          ->  Finalize Aggregate  (cost=15617.13..15617.14 rows=1 width=32) (actual time=326.044..427.840 rows=1.00 loops=1)
+                Buffers: shared hit=10067
+                ->  Gather  (cost=15616.91..15617.12 rows=2 width=32) (actual time=282.999..425.592 rows=3.00 loops=1)
+                      Workers Planned: 2
+                      Workers Launched: 2
+                      Buffers: shared hit=10067
+                      ->  Partial Aggregate  (cost=14616.91..14616.92 rows=1 width=32) (actual time=90.965..90.965 rows=1.00 loops=3)
+                            Buffers: shared hit=10067
+                            ->  Parallel Seq Scan on violations  (cost=0.00..13873.70 rows=74320 width=16) (actual time=0.312..30.510 rows=178547.00 loops=3)
+                                  Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                                  Rows Removed by Filter: 65082
+                                  Buffers: shared hit=10067
+          ->  Nested Loop Left Join  (cost=535.11..565.47 rows=2 width=431) (actual time=49.096..55.432 rows=2.00 loops=1)
+                Join Filter: (s.gis_point IS NOT NULL)
+                Buffers: shared hit=2258
+                ->  Hash Left Join  (cost=534.55..537.71 rows=2 width=398) (actual time=45.529..51.699 rows=2.00 loops=1)
+                      Hash Cond: ((s.parcel_number)::text = (ss.parcel_number)::text)
+                      Buffers: shared hit=2244
+                      ->  Merge Left Join  (cost=492.44..495.59 rows=2 width=390) (actual time=41.398..47.554 rows=2.00 loops=1)
+                            Merge Cond: ((s.parcel_number)::text = (nearby_incident_categories.parcel_number)::text)
+                            Buffers: shared hit=2221
+                            ->  Merge Left Join  (cost=88.12..88.77 rows=2 width=346) (actual time=9.443..15.569 rows=2.00 loops=1)
+                                  Merge Cond: ((s.parcel_number)::text = (s_1.parcel_number)::text)
+                                  Buffers: shared hit=25
+                                  ->  Sort  (cost=0.05..0.06 rows=2 width=290) (actual time=4.343..4.346 rows=2.00 loops=1)
+                                        Sort Key: s.parcel_number
+                                        Sort Method: quicksort  Memory: 25kB
+                                        Buffers: shared hit=8
+                                        ->  CTE Scan on selected s  (cost=0.00..0.04 rows=2 width=290) (actual time=3.223..3.255 rows=2.00 loops=1)
+                                              Storage: Memory  Maximum Storage: 17kB
+                                              Buffers: shared hit=8
+                                  ->  GroupAggregate  (cost=88.07..88.67 rows=2 width=174) (actual time=5.094..11.209 rows=2.00 loops=1)
+                                        Group Key: s_1.parcel_number
+                                        Buffers: shared hit=17
+                                        ->  Sort  (cost=88.07..88.12 rows=21 width=155) (actual time=1.753..1.763 rows=82.00 loops=1)
+                                              Sort Key: s_1.parcel_number
+                                              Sort Method: quicksort  Memory: 29kB
+                                              Buffers: shared hit=17
+                                              ->  Nested Loop Left Join  (cost=4.50..87.60 rows=21 width=155) (actual time=1.659..1.728 rows=82.00 loops=1)
+                                                    Buffers: shared hit=17
+                                                    ->  CTE Scan on selected s_1  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..0.002 rows=2.00 loops=1)
+                                                          Storage: Memory  Maximum Storage: 17kB
+                                                    ->  Bitmap Heap Scan on violations v  (cost=4.50..43.68 rows=10 width=47) (actual time=0.836..0.849 rows=41.00 loops=2)
+                                                          Recheck Cond: ((opa_account_num)::text = s_1.opa_account_num)
+                                                          Heap Blocks: exact=11
+                                                          Buffers: shared hit=17
+                                                          ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=0.362..0.362 rows=41.00 loops=2)
+                                                                Index Cond: ((opa_account_num)::text = s_1.opa_account_num)
+                                                                Index Searches: 2
+                                                                Buffers: shared hit=6
+                            ->  GroupAggregate  (cost=404.33..406.07 rows=58 width=162) (actual time=31.947..31.971 rows=2.00 loops=1)
+                                  Group Key: nearby_incident_categories.parcel_number
+                                  Buffers: shared hit=2196
+                                  ->  Sort  (cost=404.33..404.47 rows=58 width=142) (actual time=28.092..28.100 rows=46.00 loops=1)
+                                        Sort Key: nearby_incident_categories.parcel_number, nearby_incident_categories.incident_count DESC, nearby_incident_categories.offense_category
+                                        Sort Method: quicksort  Memory: 27kB
+                                        Buffers: shared hit=2196
+                                        ->  Subquery Scan on nearby_incident_categories  (cost=401.47..402.63 rows=58 width=142) (actual time=26.424..26.440 rows=46.00 loops=1)
+                                              Buffers: shared hit=2196
+                                              ->  HashAggregate  (cost=401.47..402.05 rows=58 width=142) (actual time=26.422..26.432 rows=46.00 loops=1)
+                                                    Group Key: s_2.parcel_number, i.offense_category
+                                                    Batches: 1  Memory Usage: 32kB
+                                                    Buffers: shared hit=2196
+                                                    ->  Nested Loop  (cost=4.53..399.66 rows=241 width=134) (actual time=12.761..25.244 rows=2138.00 loops=1)
+                                                          Buffers: shared hit=2196
+                                                          ->  CTE Scan on selected s_2  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..0.003 rows=2.00 loops=1)
+                                                                Storage: Memory  Maximum Storage: 17kB
+                                                          ->  Bitmap Heap Scan on incidents i  (cost=4.53..199.69 rows=12 width=48) (actual time=6.713..12.465 rows=1069.00 loops=2)
+                                                                Recheck Cond: (geog IS NOT NULL)
+                                                                Filter: st_dwithin((s_2.gis_point)::geography, geog, '1000'::double precision, true)
+                                                                Rows Removed by Filter: 881
+                                                                Heap Blocks: exact=2081
+                                                                Buffers: shared hit=2196
+                                                                ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.53 rows=12 width=0) (actual time=1.282..1.282 rows=1950.00 loops=2)
+                                                                      Index Cond: ((geog && _st_expand((s_2.gis_point)::geography, '1000'::double precision)) AND (geog IS NOT NULL))
+                                                                      Index Searches: 2
+                                                                      Buffers: shared hit=115
+                      ->  Hash  (cost=42.08..42.08 rows=2 width=126) (actual time=3.152..3.159 rows=2.00 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                            Buffers: shared hit=23
+                            ->  Subquery Scan on ss  (cost=42.04..42.08 rows=2 width=126) (actual time=3.147..3.150 rows=2.00 loops=1)
+                                  Buffers: shared hit=23
+                                  ->  HashAggregate  (cost=42.04..42.06 rows=2 width=126) (actual time=3.146..3.148 rows=2.00 loops=1)
+                                        Group Key: s_3.parcel_number
+                                        Batches: 1  Memory Usage: 32kB
+                                        Buffers: shared hit=23
+                                        ->  Nested Loop  (cost=0.40..41.90 rows=28 width=129) (actual time=2.950..3.124 rows=42.00 loops=1)
+                                              Buffers: shared hit=23
+                                              ->  CTE Scan on selected s_3  (cost=0.00..0.04 rows=2 width=150) (actual time=0.002..0.003 rows=2.00 loops=1)
+                                                    Storage: Memory  Maximum Storage: 17kB
+                                              ->  Index Scan using septa_stops_geog_idx on septa_stops st  (cost=0.40..20.92 rows=1 width=43) (actual time=1.484..1.545 rows=21.00 loops=2)
+                                                    Index Cond: ((geog && _st_expand((s_3.gis_point)::geography, '500'::double precision)) AND (geog IS NOT NULL))
+                                                    Filter: st_dwithin((s_3.gis_point)::geography, geog, '500'::double precision, true)
+                                                    Rows Removed by Filter: 10
+                                                    Index Searches: 2
+                                                    Buffers: shared hit=23
+                ->  Limit  (cost=0.56..13.86 rows=1 width=41) (actual time=1.860..1.861 rows=1.00 loops=2)
+                      Buffers: shared hit=14
+                      ->  Nested Loop Semi Join  (cost=0.56..163750.75 rows=12316 width=41) (actual time=1.858..1.859 rows=1.00 loops=2)
+                            Buffers: shared hit=14
+                            ->  Index Scan using septa_stops_geog_idx on septa_stops st_1  (cost=0.28..1408.06 rows=13789 width=68) (actual time=0.746..0.747 rows=1.00 loops=2)
+                                  Index Cond: (geog IS NOT NULL)
+                                  Order By: (geog <-> (s.gis_point)::geography)
+                                  Index Searches: 2
+                                  Buffers: shared hit=7
+                            ->  Index Only Scan using stop_routes_pkey on stop_routes sr  (cost=0.29..0.39 rows=2 width=9) (actual time=1.093..1.093 rows=1.00 loops=2)
+                                  Index Cond: (stop_id = (st_1.stop_id)::text)
+                                  Heap Fetches: 2
+                                  Index Searches: 2
+                                  Buffers: shared hit=7
+  ->  Nested Loop  (cost=0.00..0.21 rows=2 width=630) (actual time=384.608..384.619 rows=2.00 loops=1)
+        Join Filter: (o.side <> c.side)
+        Rows Removed by Join Filter: 2
+        Buffers: shared hit=12325
+        ->  CTE Scan on combined c  (cost=0.00..0.04 rows=2 width=438) (actual time=377.760..377.761 rows=2.00 loops=1)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=12319
+        ->  CTE Scan on combined o  (cost=0.00..0.04 rows=2 width=78) (actual time=0.000..3.161 rows=2.00 loops=2)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=16
+Planning Time: 39.456 ms
+Execution Time: 496.030 ms
+
+
+==================== run 3/3: ok, wall 560.6 ms, plain query 519.8 ms / 2 rows ====================
+Sort  (cost=16199.75..16199.75 rows=2 width=630) (actual time=319.353..412.406 rows=2.00 loops=1)
+  Sort Key: c.side
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=12325
+  CTE selected
+    ->  Index Scan using properties_pkey on properties p  (cost=0.42..16.89 rows=2 width=146) (actual time=2.513..2.529 rows=2.00 loops=1)
+          Index Cond: ((parcel_number)::text = ANY ('{886760975,033185300}'::text[]))
+          Index Searches: 2
+          Buffers: shared hit=8
+  CTE combined
+    ->  Nested Loop  (cost=16152.24..16182.64 rows=2 width=431) (actual time=319.137..412.375 rows=2.00 loops=1)
+          Buffers: shared hit=12325
+          ->  Finalize Aggregate  (cost=15617.13..15617.14 rows=1 width=32) (actual time=286.292..378.417 rows=1.00 loops=1)
+                Buffers: shared hit=10067
+                ->  Gather  (cost=15616.91..15617.12 rows=2 width=32) (actual time=263.080..378.391 rows=3.00 loops=1)
+                      Workers Planned: 2
+                      Workers Launched: 2
+                      Buffers: shared hit=10067
+                      ->  Partial Aggregate  (cost=14616.91..14616.92 rows=1 width=32) (actual time=93.797..93.797 rows=1.00 loops=3)
+                            Buffers: shared hit=10067
+                            ->  Parallel Seq Scan on violations  (cost=0.00..13873.70 rows=74320 width=16) (actual time=0.015..32.689 rows=178547.00 loops=3)
+                                  Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+                                  Rows Removed by Filter: 65082
+                                  Buffers: shared hit=10067
+          ->  Nested Loop Left Join  (cost=535.11..565.47 rows=2 width=431) (actual time=32.818..33.024 rows=2.00 loops=1)
+                Join Filter: (s.gis_point IS NOT NULL)
+                Buffers: shared hit=2258
+                ->  Hash Left Join  (cost=534.55..537.71 rows=2 width=398) (actual time=30.675..30.756 rows=2.00 loops=1)
+                      Hash Cond: ((s.parcel_number)::text = (ss.parcel_number)::text)
+                      Buffers: shared hit=2244
+                      ->  Merge Left Join  (cost=492.44..495.59 rows=2 width=390) (actual time=29.382..29.454 rows=2.00 loops=1)
+                            Merge Cond: ((s.parcel_number)::text = (nearby_incident_categories.parcel_number)::text)
+                            Buffers: shared hit=2221
+                            ->  Merge Left Join  (cost=88.12..88.77 rows=2 width=346) (actual time=4.887..4.933 rows=2.00 loops=1)
+                                  Merge Cond: ((s.parcel_number)::text = (s_1.parcel_number)::text)
+                                  Buffers: shared hit=25
+                                  ->  Sort  (cost=0.05..0.06 rows=2 width=290) (actual time=4.218..4.220 rows=2.00 loops=1)
+                                        Sort Key: s.parcel_number
+                                        Sort Method: quicksort  Memory: 25kB
+                                        Buffers: shared hit=8
+                                        ->  CTE Scan on selected s  (cost=0.00..0.04 rows=2 width=290) (actual time=2.518..2.536 rows=2.00 loops=1)
+                                              Storage: Memory  Maximum Storage: 17kB
+                                              Buffers: shared hit=8
+                                  ->  GroupAggregate  (cost=88.07..88.67 rows=2 width=174) (actual time=0.664..0.702 rows=2.00 loops=1)
+                                        Group Key: s_1.parcel_number
+                                        Buffers: shared hit=17
+                                        ->  Sort  (cost=88.07..88.12 rows=21 width=155) (actual time=0.639..0.647 rows=82.00 loops=1)
+                                              Sort Key: s_1.parcel_number
+                                              Sort Method: quicksort  Memory: 29kB
+                                              Buffers: shared hit=17
+                                              ->  Nested Loop Left Join  (cost=4.50..87.60 rows=21 width=155) (actual time=0.561..0.615 rows=82.00 loops=1)
+                                                    Buffers: shared hit=17
+                                                    ->  CTE Scan on selected s_1  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..0.002 rows=2.00 loops=1)
+                                                          Storage: Memory  Maximum Storage: 17kB
+                                                    ->  Bitmap Heap Scan on violations v  (cost=4.50..43.68 rows=10 width=47) (actual time=0.283..0.294 rows=41.00 loops=2)
+                                                          Recheck Cond: ((opa_account_num)::text = s_1.opa_account_num)
+                                                          Heap Blocks: exact=11
+                                                          Buffers: shared hit=17
+                                                          ->  Bitmap Index Scan on perf_violations_opa_status  (cost=0.00..4.50 rows=10 width=0) (actual time=0.266..0.266 rows=41.00 loops=2)
+                                                                Index Cond: ((opa_account_num)::text = s_1.opa_account_num)
+                                                                Index Searches: 2
+                                                                Buffers: shared hit=6
+                            ->  GroupAggregate  (cost=404.33..406.07 rows=58 width=162) (actual time=24.486..24.509 rows=2.00 loops=1)
+                                  Group Key: nearby_incident_categories.parcel_number
+                                  Buffers: shared hit=2196
+                                  ->  Sort  (cost=404.33..404.47 rows=58 width=142) (actual time=23.127..23.137 rows=46.00 loops=1)
+                                        Sort Key: nearby_incident_categories.parcel_number, nearby_incident_categories.incident_count DESC, nearby_incident_categories.offense_category
+                                        Sort Method: quicksort  Memory: 27kB
+                                        Buffers: shared hit=2196
+                                        ->  Subquery Scan on nearby_incident_categories  (cost=401.47..402.63 rows=58 width=142) (actual time=23.074..23.091 rows=46.00 loops=1)
+                                              Buffers: shared hit=2196
+                                              ->  HashAggregate  (cost=401.47..402.05 rows=58 width=142) (actual time=23.072..23.083 rows=46.00 loops=1)
+                                                    Group Key: s_2.parcel_number, i.offense_category
+                                                    Batches: 1  Memory Usage: 32kB
+                                                    Buffers: shared hit=2196
+                                                    ->  Nested Loop  (cost=4.53..399.66 rows=241 width=134) (actual time=11.848..22.360 rows=2138.00 loops=1)
+                                                          Buffers: shared hit=2196
+                                                          ->  CTE Scan on selected s_2  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..0.003 rows=2.00 loops=1)
+                                                                Storage: Memory  Maximum Storage: 17kB
+                                                          ->  Bitmap Heap Scan on incidents i  (cost=4.53..199.69 rows=12 width=48) (actual time=6.257..11.039 rows=1069.00 loops=2)
+                                                                Recheck Cond: (geog IS NOT NULL)
+                                                                Filter: st_dwithin((s_2.gis_point)::geography, geog, '1000'::double precision, true)
+                                                                Rows Removed by Filter: 881
+                                                                Heap Blocks: exact=2081
+                                                                Buffers: shared hit=2196
+                                                                ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.53 rows=12 width=0) (actual time=0.607..0.607 rows=1950.00 loops=2)
+                                                                      Index Cond: ((geog && _st_expand((s_2.gis_point)::geography, '1000'::double precision)) AND (geog IS NOT NULL))
+                                                                      Index Searches: 2
+                                                                      Buffers: shared hit=115
+                      ->  Hash  (cost=42.08..42.08 rows=2 width=126) (actual time=1.284..1.288 rows=2.00 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                            Buffers: shared hit=23
+                            ->  Subquery Scan on ss  (cost=42.04..42.08 rows=2 width=126) (actual time=1.279..1.282 rows=2.00 loops=1)
+                                  Buffers: shared hit=23
+                                  ->  HashAggregate  (cost=42.04..42.06 rows=2 width=126) (actual time=1.277..1.280 rows=2.00 loops=1)
+                                        Group Key: s_3.parcel_number
+                                        Batches: 1  Memory Usage: 32kB
+                                        Buffers: shared hit=23
+                                        ->  Nested Loop  (cost=0.40..41.90 rows=28 width=129) (actual time=1.081..1.244 rows=42.00 loops=1)
+                                              Buffers: shared hit=23
+                                              ->  CTE Scan on selected s_3  (cost=0.00..0.04 rows=2 width=150) (actual time=0.001..0.002 rows=2.00 loops=1)
+                                                    Storage: Memory  Maximum Storage: 17kB
+                                              ->  Index Scan using septa_stops_geog_idx on septa_stops st  (cost=0.40..20.92 rows=1 width=43) (actual time=0.552..0.611 rows=21.00 loops=2)
+                                                    Index Cond: ((geog && _st_expand((s_3.gis_point)::geography, '500'::double precision)) AND (geog IS NOT NULL))
+                                                    Filter: st_dwithin((s_3.gis_point)::geography, geog, '500'::double precision, true)
+                                                    Rows Removed by Filter: 10
+                                                    Index Searches: 2
+                                                    Buffers: shared hit=23
+                ->  Limit  (cost=0.56..13.86 rows=1 width=41) (actual time=1.129..1.130 rows=1.00 loops=2)
+                      Buffers: shared hit=14
+                      ->  Nested Loop Semi Join  (cost=0.56..163750.75 rows=12316 width=41) (actual time=1.129..1.129 rows=1.00 loops=2)
+                            Buffers: shared hit=14
+                            ->  Index Scan using septa_stops_geog_idx on septa_stops st_1  (cost=0.28..1408.06 rows=13789 width=68) (actual time=1.100..1.100 rows=1.00 loops=2)
+                                  Index Cond: (geog IS NOT NULL)
+                                  Order By: (geog <-> (s.gis_point)::geography)
+                                  Index Searches: 2
+                                  Buffers: shared hit=7
+                            ->  Index Only Scan using stop_routes_pkey on stop_routes sr  (cost=0.29..0.39 rows=2 width=9) (actual time=0.017..0.017 rows=1.00 loops=2)
+                                  Index Cond: (stop_id = (st_1.stop_id)::text)
+                                  Heap Fetches: 2
+                                  Index Searches: 2
+                                  Buffers: shared hit=7
+  ->  Nested Loop  (cost=0.00..0.21 rows=2 width=630) (actual time=319.341..319.347 rows=2.00 loops=1)
+        Join Filter: (o.side <> c.side)
+        Rows Removed by Join Filter: 2
+        Buffers: shared hit=12325
+        ->  CTE Scan on combined c  (cost=0.00..0.04 rows=2 width=438) (actual time=319.142..319.142 rows=2.00 loops=1)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=12319
+        ->  CTE Scan on combined o  (cost=0.00..0.04 rows=2 width=78) (actual time=0.000..0.096 rows=2.00 loops=2)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=16
+Planning Time: 13.867 ms
+Execution Time: 422.892 ms

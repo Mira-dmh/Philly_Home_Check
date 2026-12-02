@@ -1,0 +1,236 @@
+# Q10_open_violations  (GET /open_violations)
+# label: before_v2
+# feature: Violations page > "Open violations at an address" / report "Open violations"
+# params: ["5400 LINDBERGH BLVD"]  (address with 68 open violations (non-empty result))
+# SQL source: routes.js (= snapshot)
+# Wed Dec 02 2026 15:30:23 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH selected_property AS (
+          SELECT parcel_number, address_normalized
+          FROM properties
+          WHERE UPPER(TRIM(address_normalized)) =
+                UPPER(TRIM($1))
+      ),
+      open_violations AS (
+          SELECT
+              p.parcel_number,
+              p.address_normalized,
+              v.category,
+              v.violationdate
+          FROM selected_property p
+          JOIN violations v
+              ON v.opa_account_num = p.parcel_number
+          WHERE v.violationstatus = 'OPEN'
+      )
+      SELECT
+          parcel_number,
+          address_normalized,
+          category,
+          COUNT(*) AS open_violation_count,
+          MIN(violationdate) AS oldest_violation_date,
+          CURRENT_DATE -
+              (MIN(violationdate) AT TIME ZONE 'America/New_York')::DATE
+              AS oldest_violation_age_days
+      FROM open_violations
+      GROUP BY parcel_number, address_normalized, category
+      ORDER BY open_violation_count DESC,
+               oldest_violation_age_days DESC
+
+
+==================== run 1/5: ok, wall 2321.3 ms, plain query 760.9 ms / 1 rows ====================
+Sort  (cost=31207.87..31208.96 rows=436 width=62) (actual time=1309.391..1980.187 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=21961 read=1
+  I/O Timings: shared read=1.393
+  ->  GroupAggregate  (cost=31124.89..31188.75 rows=436 width=62) (actual time=1299.806..1968.972 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=21958 read=1
+        I/O Timings: shared read=1.393
+        ->  Gather Merge  (cost=31124.89..31175.67 rows=436 width=50) (actual time=1193.316..1874.271 rows=68.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=21958 read=1
+              I/O Timings: shared read=1.393
+              ->  Sort  (cost=30124.87..30125.32 rows=182 width=50) (actual time=953.422..957.045 rows=22.67 loops=3)
+                    Sort Key: properties.parcel_number, v.category
+                    Sort Method: quicksort  Memory: 26kB
+                    Buffers: shared hit=21958 read=1
+                    I/O Timings: shared read=1.393
+                    Worker 0:  Sort Method: quicksort  Memory: 29kB
+                    Worker 1:  Sort Method: quicksort  Memory: 25kB
+                    ->  Parallel Hash Join  (cost=16147.47..30118.04 rows=182 width=50) (actual time=591.514..948.627 rows=22.67 loops=3)
+                          Hash Cond: ((v.opa_account_num)::text = (properties.parcel_number)::text)
+                          Buffers: shared hit=21943
+                          ->  Parallel Seq Scan on violations v  (cost=0.00..13873.70 rows=36900 width=34) (actual time=0.022..577.142 rows=30119.00 loops=3)
+                                Filter: ((violationstatus)::text = 'OPEN'::text)
+                                Rows Removed by Filter: 213510
+                                Buffers: shared hit=10067
+                          ->  Parallel Hash  (cost=16132.27..16132.27 rows=1216 width=26) (actual time=338.651..339.104 rows=0.33 loops=3)
+                                Buckets: 4096  Batches: 1  Memory Usage: 64kB
+                                Buffers: shared hit=11876
+                                ->  Parallel Seq Scan on properties  (cost=0.00..16132.27 rows=1216 width=26) (actual time=223.531..337.275 rows=0.33 loops=3)
+                                      Filter: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                                      Rows Removed by Filter: 194572
+                                      Buffers: shared hit=11876
+Planning:
+  Buffers: shared hit=40 read=2
+  I/O Timings: shared read=1.872
+Planning Time: 55.053 ms
+Execution Time: 1988.097 ms
+
+
+==================== run 2/5: ok, wall 594.1 ms, plain query 610.6 ms / 1 rows ====================
+Sort  (cost=31207.87..31208.96 rows=436 width=62) (actual time=381.275..497.076 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=21959
+  ->  GroupAggregate  (cost=31124.89..31188.75 rows=436 width=62) (actual time=381.269..497.066 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=21959
+        ->  Gather Merge  (cost=31124.89..31175.67 rows=436 width=50) (actual time=381.200..496.021 rows=68.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=21959
+              ->  Sort  (cost=30124.87..30125.32 rows=182 width=50) (actual time=200.343..200.347 rows=22.67 loops=3)
+                    Sort Key: properties.parcel_number, v.category
+                    Sort Method: quicksort  Memory: 29kB
+                    Buffers: shared hit=21959
+                    Worker 0:  Sort Method: quicksort  Memory: 25kB
+                    Worker 1:  Sort Method: quicksort  Memory: 26kB
+                    ->  Parallel Hash Join  (cost=16147.47..30118.04 rows=182 width=50) (actual time=182.400..200.213 rows=22.67 loops=3)
+                          Hash Cond: ((v.opa_account_num)::text = (properties.parcel_number)::text)
+                          Buffers: shared hit=21943
+                          ->  Parallel Seq Scan on violations v  (cost=0.00..13873.70 rows=36900 width=34) (actual time=0.026..39.699 rows=30119.00 loops=3)
+                                Filter: ((violationstatus)::text = 'OPEN'::text)
+                                Rows Removed by Filter: 213510
+                                Buffers: shared hit=10067
+                          ->  Parallel Hash  (cost=16132.27..16132.27 rows=1216 width=26) (actual time=151.781..151.782 rows=0.33 loops=3)
+                                Buckets: 4096  Batches: 1  Memory Usage: 64kB
+                                Buffers: shared hit=11876
+                                ->  Parallel Seq Scan on properties  (cost=0.00..16132.27 rows=1216 width=26) (actual time=72.642..151.114 rows=0.33 loops=3)
+                                      Filter: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                                      Rows Removed by Filter: 194572
+                                      Buffers: shared hit=11876
+Planning:
+  Buffers: shared hit=32
+Planning Time: 17.996 ms
+Execution Time: 502.673 ms
+
+
+==================== run 3/5: ok, wall 568.9 ms, plain query 613.8 ms / 1 rows ====================
+Sort  (cost=31207.87..31208.96 rows=436 width=62) (actual time=375.427..480.368 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=21959
+  ->  GroupAggregate  (cost=31124.89..31188.75 rows=436 width=62) (actual time=375.421..480.357 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=21959
+        ->  Gather Merge  (cost=31124.89..31175.67 rows=436 width=50) (actual time=375.350..480.302 rows=68.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=21959
+              ->  Sort  (cost=30124.87..30125.32 rows=182 width=50) (actual time=199.826..199.831 rows=22.67 loops=3)
+                    Sort Key: properties.parcel_number, v.category
+                    Sort Method: quicksort  Memory: 26kB
+                    Buffers: shared hit=21959
+                    Worker 0:  Sort Method: quicksort  Memory: 29kB
+                    Worker 1:  Sort Method: quicksort  Memory: 25kB
+                    ->  Parallel Hash Join  (cost=16147.47..30118.04 rows=182 width=50) (actual time=182.575..199.774 rows=22.67 loops=3)
+                          Hash Cond: ((v.opa_account_num)::text = (properties.parcel_number)::text)
+                          Buffers: shared hit=21943
+                          ->  Parallel Seq Scan on violations v  (cost=0.00..13873.70 rows=36900 width=34) (actual time=0.022..32.977 rows=30119.00 loops=3)
+                                Filter: ((violationstatus)::text = 'OPEN'::text)
+                                Rows Removed by Filter: 213510
+                                Buffers: shared hit=10067
+                          ->  Parallel Hash  (cost=16132.27..16132.27 rows=1216 width=26) (actual time=153.227..153.228 rows=0.33 loops=3)
+                                Buckets: 4096  Batches: 1  Memory Usage: 64kB
+                                Buffers: shared hit=11876
+                                ->  Parallel Seq Scan on properties  (cost=0.00..16132.27 rows=1216 width=26) (actual time=76.311..152.940 rows=0.33 loops=3)
+                                      Filter: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                                      Rows Removed by Filter: 194572
+                                      Buffers: shared hit=11876
+Planning:
+  Buffers: shared hit=32
+Planning Time: 21.310 ms
+Execution Time: 483.872 ms
+
+
+==================== run 4/5: ok, wall 585.1 ms, plain query 725.8 ms / 1 rows ====================
+Sort  (cost=31207.87..31208.96 rows=436 width=62) (actual time=376.398..495.992 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=21959
+  ->  GroupAggregate  (cost=31124.89..31188.75 rows=436 width=62) (actual time=376.392..495.982 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=21959
+        ->  Gather Merge  (cost=31124.89..31175.67 rows=436 width=50) (actual time=376.322..494.847 rows=68.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=21959
+              ->  Sort  (cost=30124.87..30125.32 rows=182 width=50) (actual time=204.874..204.880 rows=22.67 loops=3)
+                    Sort Key: properties.parcel_number, v.category
+                    Sort Method: quicksort  Memory: 26kB
+                    Buffers: shared hit=21959
+                    Worker 0:  Sort Method: quicksort  Memory: 29kB
+                    Worker 1:  Sort Method: quicksort  Memory: 25kB
+                    ->  Parallel Hash Join  (cost=16147.47..30118.04 rows=182 width=50) (actual time=186.944..204.469 rows=22.67 loops=3)
+                          Hash Cond: ((v.opa_account_num)::text = (properties.parcel_number)::text)
+                          Buffers: shared hit=21943
+                          ->  Parallel Seq Scan on violations v  (cost=0.00..13873.70 rows=36900 width=34) (actual time=0.028..39.158 rows=30119.00 loops=3)
+                                Filter: ((violationstatus)::text = 'OPEN'::text)
+                                Rows Removed by Filter: 213510
+                                Buffers: shared hit=10067
+                          ->  Parallel Hash  (cost=16132.27..16132.27 rows=1216 width=26) (actual time=157.595..157.595 rows=0.33 loops=3)
+                                Buckets: 4096  Batches: 1  Memory Usage: 64kB
+                                Buffers: shared hit=11876
+                                ->  Parallel Seq Scan on properties  (cost=0.00..16132.27 rows=1216 width=26) (actual time=81.578..157.318 rows=0.33 loops=3)
+                                      Filter: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                                      Rows Removed by Filter: 194572
+                                      Buffers: shared hit=11876
+Planning:
+  Buffers: shared hit=32
+Planning Time: 15.779 ms
+Execution Time: 501.158 ms
+
+
+==================== run 5/5: ok, wall 563.9 ms, plain query 558.2 ms / 1 rows ====================
+Sort  (cost=31207.87..31208.96 rows=436 width=62) (actual time=401.481..492.810 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=21959
+  ->  GroupAggregate  (cost=31124.89..31188.75 rows=436 width=62) (actual time=401.091..492.417 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=21959
+        ->  Gather Merge  (cost=31124.89..31175.67 rows=436 width=50) (actual time=401.011..491.442 rows=68.00 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=21959
+              ->  Sort  (cost=30124.87..30125.32 rows=182 width=50) (actual time=199.934..199.939 rows=22.67 loops=3)
+                    Sort Key: properties.parcel_number, v.category
+                    Sort Method: quicksort  Memory: 26kB
+                    Buffers: shared hit=21959
+                    Worker 0:  Sort Method: quicksort  Memory: 29kB
+                    Worker 1:  Sort Method: quicksort  Memory: 25kB
+                    ->  Parallel Hash Join  (cost=16147.47..30118.04 rows=182 width=50) (actual time=181.041..198.745 rows=22.67 loops=3)
+                          Hash Cond: ((v.opa_account_num)::text = (properties.parcel_number)::text)
+                          Buffers: shared hit=21943
+                          ->  Parallel Seq Scan on violations v  (cost=0.00..13873.70 rows=36900 width=34) (actual time=0.022..38.806 rows=30119.00 loops=3)
+                                Filter: ((violationstatus)::text = 'OPEN'::text)
+                                Rows Removed by Filter: 213510
+                                Buffers: shared hit=10067
+                          ->  Parallel Hash  (cost=16132.27..16132.27 rows=1216 width=26) (actual time=150.586..150.587 rows=0.33 loops=3)
+                                Buckets: 4096  Batches: 1  Memory Usage: 64kB
+                                Buffers: shared hit=11876
+                                ->  Parallel Seq Scan on properties  (cost=0.00..16132.27 rows=1216 width=26) (actual time=65.958..149.772 rows=0.33 loops=3)
+                                      Filter: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                                      Rows Removed by Filter: 194572
+                                      Buffers: shared hit=11876
+Planning:
+  Buffers: shared hit=32
+Planning Time: 11.072 ms
+Execution Time: 495.088 ms

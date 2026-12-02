@@ -1,0 +1,307 @@
+# Q5_resolution_time  (GET /resolution_time/:opa_account_num)
+# label: before_v2
+# feature: Property report > Violations tab > "How fast problems were resolved"
+# params: ["033185300"]  (912 S 58TH ST (site example home), 9-digit opa_account_num as the client sends it)
+# SQL source: routes.js (= snapshot)
+# Wed Dec 02 2026 15:22:50 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH valid_violations AS (
+          SELECT
+              opa_account_num,
+              category,
+              EXTRACT(
+                  EPOCH FROM (
+                      violationresolutiondate - violationdate
+                  )
+              ) / 86400.0 AS resolution_days
+          FROM Violations
+          WHERE violationresolutiondate IS NOT NULL
+            AND violationdate IS NOT NULL
+            AND violationresolutiondate >= violationdate
+      ),
+      city_avg AS (
+          SELECT
+              category,
+              AVG(resolution_days) AS city_avg_days
+          FROM valid_violations
+          GROUP BY category
+      ),
+      property_avg AS (
+          SELECT
+              opa_account_num,
+              category,
+              COUNT(*) AS violations_with_resolution_time,
+              AVG(resolution_days) AS property_avg_days
+          FROM valid_violations
+          WHERE opa_account_num = $1
+          GROUP BY opa_account_num, category
+      )
+      SELECT
+          p.opa_account_num,
+          p.category,
+          p.violations_with_resolution_time,
+          ROUND(p.property_avg_days::NUMERIC, 2)
+              AS property_avg_resolution_days,
+          ROUND(c.city_avg_days::NUMERIC, 2)
+              AS city_avg_resolution_days,
+          ROUND(
+              (p.property_avg_days - c.city_avg_days)::NUMERIC,
+              2
+          ) AS difference_days,
+          CASE
+              WHEN p.property_avg_days > c.city_avg_days
+                  THEN 'Above Average'
+              WHEN p.property_avg_days < c.city_avg_days
+                  THEN 'Below Average'
+              ELSE 'Equal to Average'
+          END AS comparison
+      FROM property_avg p
+      JOIN city_avg c
+          ON p.category = c.category
+      ORDER BY p.property_avg_days DESC
+
+
+==================== run 1/5: ok, wall 7110.6 ms, plain query 787.4 ms / 2 rows ====================
+Sort  (cost=29086.20..29086.21 rows=3 width=422) (actual time=7032.745..7032.750 rows=2.00 loops=1)
+  Sort Key: (avg(valid_violations_1.resolution_days)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=8497 read=1576, temp read=2963 written=2963
+  I/O Timings: shared read=252.299, temp read=10.994 write=68.644
+  CTE valid_violations
+    ->  Seq Scan on violations  (cost=0.00..20550.73 rows=179685 width=58) (actual time=1.133..6548.992 rows=535641.00 loops=1)
+          Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+          Rows Removed by Filter: 195246
+          Buffers: shared hit=8491 read=1576
+          I/O Timings: shared read=252.299
+  ->  Hash Join  (cost=8535.17..8535.45 rows=3 width=422) (actual time=7032.719..7032.726 rows=2.00 loops=1)
+        Hash Cond: ((valid_violations.category)::text = (valid_violations_1.category)::text)
+        Buffers: shared hit=8494 read=1576, temp read=2963 written=2963
+        I/O Timings: shared read=252.299, temp read=10.994 write=68.644
+        ->  HashAggregate  (cost=4492.12..4492.23 rows=8 width=250) (actual time=208.520..208.525 rows=8.00 loops=1)
+              Group Key: valid_violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: temp read=2963 written=1
+              I/O Timings: temp read=10.994 write=0.015
+              ->  CTE Scan on valid_violations  (cost=0.00..3593.70 rows=179685 width=250) (actual time=0.648..64.692 rows=535641.00 loops=1)
+                    Storage: Disk  Maximum Storage: 23697kB
+                    Buffers: temp read=2963 written=1
+                    I/O Timings: temp read=10.994 write=0.015
+        ->  Hash  (cost=4043.00..4043.00 rows=3 width=294) (actual time=6824.182..6824.184 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=8494 read=1576, temp written=2962
+              I/O Timings: shared read=252.299, temp write=68.629
+              ->  GroupAggregate  (cost=4042.94..4043.00 rows=3 width=294) (actual time=6824.174..6824.178 rows=2.00 loops=1)
+                    Group Key: valid_violations_1.category
+                    Buffers: shared hit=8494 read=1576, temp written=2962
+                    I/O Timings: shared read=252.299, temp write=68.629
+                    ->  Sort  (cost=4042.94..4042.94 rows=3 width=286) (actual time=6824.160..6824.161 rows=5.00 loops=1)
+                          Sort Key: valid_violations_1.category
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=8494 read=1576, temp written=2962
+                          I/O Timings: shared read=252.299, temp write=68.629
+                          ->  CTE Scan on valid_violations valid_violations_1  (cost=0.00..4042.91 rows=3 width=286) (actual time=3602.274..6821.613 rows=5.00 loops=1)
+                                Filter: ((opa_account_num)::text = '033185300'::text)
+                                Rows Removed by Filter: 535636
+                                Storage: Disk  Maximum Storage: 23697kB
+                                Buffers: shared hit=8491 read=1576, temp written=2962
+                                I/O Timings: shared read=252.299, temp write=68.629
+Planning:
+  Buffers: shared hit=80
+Planning Time: 4.959 ms
+Execution Time: 7036.559 ms
+
+
+==================== run 2/5: ok, wall 839.1 ms, plain query 716.4 ms / 2 rows ====================
+Sort  (cost=29086.20..29086.21 rows=3 width=422) (actual time=798.141..798.146 rows=2.00 loops=1)
+  Sort Key: (avg(valid_violations_1.resolution_days)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=8749 read=1318, temp read=2963 written=2963
+  I/O Timings: shared read=92.815, temp read=6.472 write=30.242
+  CTE valid_violations
+    ->  Seq Scan on violations  (cost=0.00..20550.73 rows=179685 width=58) (actual time=0.024..373.616 rows=535641.00 loops=1)
+          Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+          Rows Removed by Filter: 195246
+          Buffers: shared hit=8749 read=1318
+          I/O Timings: shared read=92.815
+  ->  Hash Join  (cost=8535.17..8535.45 rows=3 width=422) (actual time=798.128..798.134 rows=2.00 loops=1)
+        Hash Cond: ((valid_violations.category)::text = (valid_violations_1.category)::text)
+        Buffers: shared hit=8749 read=1318, temp read=2963 written=2963
+        I/O Timings: shared read=92.815, temp read=6.472 write=30.242
+        ->  HashAggregate  (cost=4492.12..4492.23 rows=8 width=250) (actual time=202.429..202.433 rows=8.00 loops=1)
+              Group Key: valid_violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: temp read=2963 written=1
+              I/O Timings: temp read=6.472 write=0.007
+              ->  CTE Scan on valid_violations  (cost=0.00..3593.70 rows=179685 width=250) (actual time=0.014..59.714 rows=535641.00 loops=1)
+                    Storage: Disk  Maximum Storage: 23697kB
+                    Buffers: temp read=2963 written=1
+                    I/O Timings: temp read=6.472 write=0.007
+        ->  Hash  (cost=4043.00..4043.00 rows=3 width=294) (actual time=595.684..595.686 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=8749 read=1318, temp written=2962
+              I/O Timings: shared read=92.815, temp write=30.236
+              ->  GroupAggregate  (cost=4042.94..4043.00 rows=3 width=294) (actual time=595.675..595.679 rows=2.00 loops=1)
+                    Group Key: valid_violations_1.category
+                    Buffers: shared hit=8749 read=1318, temp written=2962
+                    I/O Timings: shared read=92.815, temp write=30.236
+                    ->  Sort  (cost=4042.94..4042.94 rows=3 width=286) (actual time=595.663..595.664 rows=5.00 loops=1)
+                          Sort Key: valid_violations_1.category
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=8749 read=1318, temp written=2962
+                          I/O Timings: shared read=92.815, temp write=30.236
+                          ->  CTE Scan on valid_violations valid_violations_1  (cost=0.00..4042.91 rows=3 width=286) (actual time=304.445..595.646 rows=5.00 loops=1)
+                                Filter: ((opa_account_num)::text = '033185300'::text)
+                                Rows Removed by Filter: 535636
+                                Storage: Disk  Maximum Storage: 23697kB
+                                Buffers: shared hit=8749 read=1318, temp written=2962
+                                I/O Timings: shared read=92.815, temp write=30.236
+Planning Time: 0.242 ms
+Execution Time: 803.337 ms
+
+
+==================== run 3/5: ok, wall 1031.6 ms, plain query 729 ms / 2 rows ====================
+Sort  (cost=29086.20..29086.21 rows=3 width=422) (actual time=1014.545..1014.549 rows=2.00 loops=1)
+  Sort Key: (avg(valid_violations_1.resolution_days)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=9007 read=1060, temp read=2963 written=2963
+  I/O Timings: shared read=150.620, temp read=7.320 write=42.734
+  CTE valid_violations
+    ->  Seq Scan on violations  (cost=0.00..20550.73 rows=179685 width=58) (actual time=0.021..536.109 rows=535641.00 loops=1)
+          Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+          Rows Removed by Filter: 195246
+          Buffers: shared hit=9007 read=1060
+          I/O Timings: shared read=150.620
+  ->  Hash Join  (cost=8535.17..8535.45 rows=3 width=422) (actual time=1014.531..1014.539 rows=2.00 loops=1)
+        Hash Cond: ((valid_violations.category)::text = (valid_violations_1.category)::text)
+        Buffers: shared hit=9007 read=1060, temp read=2963 written=2963
+        I/O Timings: shared read=150.620, temp read=7.320 write=42.734
+        ->  HashAggregate  (cost=4492.12..4492.23 rows=8 width=250) (actual time=202.999..203.004 rows=8.00 loops=1)
+              Group Key: valid_violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: temp read=2963 written=1
+              I/O Timings: temp read=7.320 write=0.009
+              ->  CTE Scan on valid_violations  (cost=0.00..3593.70 rows=179685 width=250) (actual time=0.019..60.102 rows=535641.00 loops=1)
+                    Storage: Disk  Maximum Storage: 23697kB
+                    Buffers: temp read=2963 written=1
+                    I/O Timings: temp read=7.320 write=0.009
+        ->  Hash  (cost=4043.00..4043.00 rows=3 width=294) (actual time=811.517..811.519 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=9007 read=1060, temp written=2962
+              I/O Timings: shared read=150.620, temp write=42.725
+              ->  GroupAggregate  (cost=4042.94..4043.00 rows=3 width=294) (actual time=811.507..811.511 rows=2.00 loops=1)
+                    Group Key: valid_violations_1.category
+                    Buffers: shared hit=9007 read=1060, temp written=2962
+                    I/O Timings: shared read=150.620, temp write=42.725
+                    ->  Sort  (cost=4042.94..4042.94 rows=3 width=286) (actual time=811.495..811.496 rows=5.00 loops=1)
+                          Sort Key: valid_violations_1.category
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=9007 read=1060, temp written=2962
+                          I/O Timings: shared read=150.620, temp write=42.725
+                          ->  CTE Scan on valid_violations valid_violations_1  (cost=0.00..4042.91 rows=3 width=286) (actual time=316.374..811.469 rows=5.00 loops=1)
+                                Filter: ((opa_account_num)::text = '033185300'::text)
+                                Rows Removed by Filter: 535636
+                                Storage: Disk  Maximum Storage: 23697kB
+                                Buffers: shared hit=9007 read=1060, temp written=2962
+                                I/O Timings: shared read=150.620, temp write=42.725
+Planning Time: 0.208 ms
+Execution Time: 1019.811 ms
+
+
+==================== run 4/5: ok, wall 901 ms, plain query 818 ms / 2 rows ====================
+Sort  (cost=29086.20..29086.21 rows=3 width=422) (actual time=808.811..808.816 rows=2.00 loops=1)
+  Sort Key: (avg(valid_violations_1.resolution_days)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=9265 read=802, temp read=2963 written=2963
+  I/O Timings: shared read=82.869, temp read=7.019 write=31.414
+  CTE valid_violations
+    ->  Seq Scan on violations  (cost=0.00..20550.73 rows=179685 width=58) (actual time=0.031..376.778 rows=535641.00 loops=1)
+          Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+          Rows Removed by Filter: 195246
+          Buffers: shared hit=9265 read=802
+          I/O Timings: shared read=82.869
+  ->  Hash Join  (cost=8535.17..8535.45 rows=3 width=422) (actual time=808.797..808.804 rows=2.00 loops=1)
+        Hash Cond: ((valid_violations.category)::text = (valid_violations_1.category)::text)
+        Buffers: shared hit=9265 read=802, temp read=2963 written=2963
+        I/O Timings: shared read=82.869, temp read=7.019 write=31.414
+        ->  HashAggregate  (cost=4492.12..4492.23 rows=8 width=250) (actual time=203.965..203.971 rows=8.00 loops=1)
+              Group Key: valid_violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: temp read=2963 written=1
+              I/O Timings: temp read=7.019 write=0.007
+              ->  CTE Scan on valid_violations  (cost=0.00..3593.70 rows=179685 width=250) (actual time=0.014..60.451 rows=535641.00 loops=1)
+                    Storage: Disk  Maximum Storage: 23697kB
+                    Buffers: temp read=2963 written=1
+                    I/O Timings: temp read=7.019 write=0.007
+        ->  Hash  (cost=4043.00..4043.00 rows=3 width=294) (actual time=604.816..604.818 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=9265 read=802, temp written=2962
+              I/O Timings: shared read=82.869, temp write=31.408
+              ->  GroupAggregate  (cost=4042.94..4043.00 rows=3 width=294) (actual time=604.804..604.808 rows=2.00 loops=1)
+                    Group Key: valid_violations_1.category
+                    Buffers: shared hit=9265 read=802, temp written=2962
+                    I/O Timings: shared read=82.869, temp write=31.408
+                    ->  Sort  (cost=4042.94..4042.94 rows=3 width=286) (actual time=604.790..604.791 rows=5.00 loops=1)
+                          Sort Key: valid_violations_1.category
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=9265 read=802, temp written=2962
+                          I/O Timings: shared read=82.869, temp write=31.408
+                          ->  CTE Scan on valid_violations valid_violations_1  (cost=0.00..4042.91 rows=3 width=286) (actual time=308.158..604.776 rows=5.00 loops=1)
+                                Filter: ((opa_account_num)::text = '033185300'::text)
+                                Rows Removed by Filter: 535636
+                                Storage: Disk  Maximum Storage: 23697kB
+                                Buffers: shared hit=9265 read=802, temp written=2962
+                                I/O Timings: shared read=82.869, temp write=31.408
+Planning Time: 0.288 ms
+Execution Time: 813.983 ms
+
+
+==================== run 5/5: ok, wall 852.9 ms, plain query 991.8 ms / 2 rows ====================
+Sort  (cost=29086.20..29086.21 rows=3 width=422) (actual time=830.616..830.620 rows=2.00 loops=1)
+  Sort Key: (avg(valid_violations_1.resolution_days)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=9523 read=544, temp read=2963 written=2963
+  I/O Timings: shared read=80.356, temp read=8.004 write=33.073
+  CTE valid_violations
+    ->  Seq Scan on violations  (cost=0.00..20550.73 rows=179685 width=58) (actual time=0.021..382.151 rows=535641.00 loops=1)
+          Filter: ((violationresolutiondate IS NOT NULL) AND (violationresolutiondate >= violationdate))
+          Rows Removed by Filter: 195246
+          Buffers: shared hit=9523 read=544
+          I/O Timings: shared read=80.356
+  ->  Hash Join  (cost=8535.17..8535.45 rows=3 width=422) (actual time=830.602..830.609 rows=2.00 loops=1)
+        Hash Cond: ((valid_violations.category)::text = (valid_violations_1.category)::text)
+        Buffers: shared hit=9523 read=544, temp read=2963 written=2963
+        I/O Timings: shared read=80.356, temp read=8.004 write=33.073
+        ->  HashAggregate  (cost=4492.12..4492.23 rows=8 width=250) (actual time=217.697..217.702 rows=8.00 loops=1)
+              Group Key: valid_violations.category
+              Batches: 1  Memory Usage: 32kB
+              Buffers: temp read=2963 written=1
+              I/O Timings: temp read=8.004 write=0.006
+              ->  CTE Scan on valid_violations  (cost=0.00..3593.70 rows=179685 width=250) (actual time=0.013..64.460 rows=535641.00 loops=1)
+                    Storage: Disk  Maximum Storage: 23697kB
+                    Buffers: temp read=2963 written=1
+                    I/O Timings: temp read=8.004 write=0.006
+        ->  Hash  (cost=4043.00..4043.00 rows=3 width=294) (actual time=612.889..612.891 rows=2.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=9523 read=544, temp written=2962
+              I/O Timings: shared read=80.356, temp write=33.067
+              ->  GroupAggregate  (cost=4042.94..4043.00 rows=3 width=294) (actual time=612.880..612.884 rows=2.00 loops=1)
+                    Group Key: valid_violations_1.category
+                    Buffers: shared hit=9523 read=544, temp written=2962
+                    I/O Timings: shared read=80.356, temp write=33.067
+                    ->  Sort  (cost=4042.94..4042.94 rows=3 width=286) (actual time=612.869..612.870 rows=5.00 loops=1)
+                          Sort Key: valid_violations_1.category
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=9523 read=544, temp written=2962
+                          I/O Timings: shared read=80.356, temp write=33.067
+                          ->  CTE Scan on valid_violations valid_violations_1  (cost=0.00..4042.91 rows=3 width=286) (actual time=305.348..612.841 rows=5.00 loops=1)
+                                Filter: ((opa_account_num)::text = '033185300'::text)
+                                Rows Removed by Filter: 535636
+                                Storage: Disk  Maximum Storage: 23697kB
+                                Buffers: shared hit=9523 read=544, temp written=2962
+                                I/O Timings: shared read=80.356, temp write=33.067
+Planning Time: 0.205 ms
+Execution Time: 837.977 ms

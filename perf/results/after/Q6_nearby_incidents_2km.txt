@@ -1,0 +1,251 @@
+# Q6_nearby_incidents_2km  (GET /nearby_incidents/:parcel_number)
+# label: after
+# feature: Property report > "Crime nearby" tab (2 km button)
+# params: ["033185300",2000]  (largest radius offered in the UI)
+# SQL source: routes.js (= snapshot)
+# Wed Dec 02 2026 15:44:23 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH selected_property AS (
+          SELECT parcel_number, address_normalized, gis_point
+          FROM properties
+          WHERE parcel_number = $1 AND gis_point IS NOT NULL
+      ), nearby_incidents AS (
+          SELECT p.parcel_number, p.address_normalized, i.offense_category,
+                 ST_Distance(p.gis_point, i.geog) AS distance_meters
+          FROM selected_property AS p
+          JOIN incidents AS i ON ST_DWithin(p.gis_point, i.geog, $2)
+      ), category_counts AS (
+          SELECT parcel_number, address_normalized, offense_category,
+                 COUNT(*) AS incident_count,
+                 ROUND(AVG(distance_meters)) AS avg_distance_meters
+          FROM nearby_incidents
+          GROUP BY parcel_number, address_normalized, offense_category
+      )
+      SELECT *, DENSE_RANK() OVER (
+          PARTITION BY parcel_number ORDER BY incident_count DESC
+      ) AS frequency_rank
+      FROM category_counts
+      ORDER BY incident_count DESC, offense_category
+
+
+==================== run 1/5: ok, wall 164.2 ms, plain query 44.5 ms / 27 rows ====================
+Sort  (cost=900.29..900.36 rows=29 width=66) (actual time=147.930..147.934 rows=27.00 loops=1)
+  Sort Key: category_counts.incident_count DESC, category_counts.offense_category
+  Sort Method: quicksort  Memory: 27kB
+  Buffers: shared hit=1795 read=52
+  I/O Timings: shared read=41.232
+  ->  WindowAgg  (cost=899.00..899.58 rows=29 width=66) (actual time=147.891..147.917 rows=27.00 loops=1)
+        Window: w1 AS (PARTITION BY category_counts.parcel_number ORDER BY category_counts.incident_count ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=1795 read=52
+        I/O Timings: shared read=41.232
+        ->  Sort  (cost=899.00..899.08 rows=29 width=58) (actual time=147.881..147.885 rows=27.00 loops=1)
+              Sort Key: category_counts.parcel_number, category_counts.incident_count DESC
+              Sort Method: quicksort  Memory: 27kB
+              Buffers: shared hit=1795 read=52
+              I/O Timings: shared read=41.232
+              ->  Subquery Scan on category_counts  (cost=209.81..898.30 rows=29 width=58) (actual time=136.974..147.862 rows=27.00 loops=1)
+                    Buffers: shared hit=1795 read=52
+                    I/O Timings: shared read=41.232
+                    ->  GroupAggregate  (cost=209.81..898.30 rows=29 width=58) (actual time=136.973..147.856 rows=27.00 loops=1)
+                          Group Key: i.offense_category
+                          Buffers: shared hit=1795 read=52
+                          I/O Timings: shared read=41.232
+                          ->  Sort  (cost=209.81..209.95 rows=55 width=106) (actual time=136.705..137.118 rows=5291.00 loops=1)
+                                Sort Key: i.offense_category
+                                Sort Method: quicksort  Memory: 810kB
+                                Buffers: shared hit=1795 read=52
+                                I/O Timings: shared read=41.232
+                                ->  Nested Loop  (cost=4.92..208.22 rows=55 width=106) (actual time=46.558..131.979 rows=5291.00 loops=1)
+                                      Buffers: shared hit=1795 read=52
+                                      I/O Timings: shared read=41.232
+                                      ->  Index Scan using properties_pkey on properties  (cost=0.42..8.44 rows=1 width=58) (actual time=0.026..0.029 rows=1.00 loops=1)
+                                            Index Cond: ((parcel_number)::text = '033185300'::text)
+                                            Filter: (gis_point IS NOT NULL)
+                                            Index Searches: 1
+                                            Buffers: shared hit=4
+                                      ->  Bitmap Heap Scan on incidents i  (cost=4.50..199.66 rows=12 width=48) (actual time=46.528..131.223 rows=5291.00 loops=1)
+                                            Filter: st_dwithin(properties.gis_point, geog, '2000'::double precision, true)
+                                            Rows Removed by Filter: 4231
+                                            Heap Blocks: exact=1711
+                                            Buffers: shared hit=1791 read=52
+                                            I/O Timings: shared read=41.232
+                                            ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.50 rows=12 width=0) (actual time=46.300..46.300 rows=9522.00 loops=1)
+                                                  Index Cond: (geog && _st_expand(properties.gis_point, '2000'::double precision))
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=80 read=52
+                                                  I/O Timings: shared read=41.232
+Planning Time: 2.792 ms
+Execution Time: 148.014 ms
+
+
+==================== run 2/5: ok, wall 45.9 ms, plain query 46.5 ms / 27 rows ====================
+Sort  (cost=900.29..900.36 rows=29 width=66) (actual time=33.663..33.670 rows=27.00 loops=1)
+  Sort Key: category_counts.incident_count DESC, category_counts.offense_category
+  Sort Method: quicksort  Memory: 27kB
+  Buffers: shared hit=1847
+  ->  WindowAgg  (cost=899.00..899.58 rows=29 width=66) (actual time=33.623..33.646 rows=27.00 loops=1)
+        Window: w1 AS (PARTITION BY category_counts.parcel_number ORDER BY category_counts.incident_count ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=1847
+        ->  Sort  (cost=899.00..899.08 rows=29 width=58) (actual time=33.613..33.617 rows=27.00 loops=1)
+              Sort Key: category_counts.parcel_number, category_counts.incident_count DESC
+              Sort Method: quicksort  Memory: 27kB
+              Buffers: shared hit=1847
+              ->  Subquery Scan on category_counts  (cost=209.81..898.30 rows=29 width=58) (actual time=21.862..33.594 rows=27.00 loops=1)
+                    Buffers: shared hit=1847
+                    ->  GroupAggregate  (cost=209.81..898.30 rows=29 width=58) (actual time=21.861..33.587 rows=27.00 loops=1)
+                          Group Key: i.offense_category
+                          Buffers: shared hit=1847
+                          ->  Sort  (cost=209.81..209.95 rows=55 width=106) (actual time=21.561..22.063 rows=5291.00 loops=1)
+                                Sort Key: i.offense_category
+                                Sort Method: quicksort  Memory: 810kB
+                                Buffers: shared hit=1847
+                                ->  Nested Loop  (cost=4.92..208.22 rows=55 width=106) (actual time=1.723..19.202 rows=5291.00 loops=1)
+                                      Buffers: shared hit=1847
+                                      ->  Index Scan using properties_pkey on properties  (cost=0.42..8.44 rows=1 width=58) (actual time=0.028..0.031 rows=1.00 loops=1)
+                                            Index Cond: ((parcel_number)::text = '033185300'::text)
+                                            Filter: (gis_point IS NOT NULL)
+                                            Index Searches: 1
+                                            Buffers: shared hit=4
+                                      ->  Bitmap Heap Scan on incidents i  (cost=4.50..199.66 rows=12 width=48) (actual time=1.692..18.439 rows=5291.00 loops=1)
+                                            Filter: st_dwithin(properties.gis_point, geog, '2000'::double precision, true)
+                                            Rows Removed by Filter: 4231
+                                            Heap Blocks: exact=1711
+                                            Buffers: shared hit=1843
+                                            ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.50 rows=12 width=0) (actual time=1.474..1.474 rows=9522.00 loops=1)
+                                                  Index Cond: (geog && _st_expand(properties.gis_point, '2000'::double precision))
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=132
+Planning Time: 2.811 ms
+Execution Time: 33.755 ms
+
+
+==================== run 3/5: ok, wall 49.3 ms, plain query 45.6 ms / 27 rows ====================
+Sort  (cost=900.29..900.36 rows=29 width=66) (actual time=35.614..35.619 rows=27.00 loops=1)
+  Sort Key: category_counts.incident_count DESC, category_counts.offense_category
+  Sort Method: quicksort  Memory: 27kB
+  Buffers: shared hit=1847
+  ->  WindowAgg  (cost=899.00..899.58 rows=29 width=66) (actual time=35.576..35.599 rows=27.00 loops=1)
+        Window: w1 AS (PARTITION BY category_counts.parcel_number ORDER BY category_counts.incident_count ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=1847
+        ->  Sort  (cost=899.00..899.08 rows=29 width=58) (actual time=35.564..35.568 rows=27.00 loops=1)
+              Sort Key: category_counts.parcel_number, category_counts.incident_count DESC
+              Sort Method: quicksort  Memory: 27kB
+              Buffers: shared hit=1847
+              ->  Subquery Scan on category_counts  (cost=209.81..898.30 rows=29 width=58) (actual time=23.460..35.545 rows=27.00 loops=1)
+                    Buffers: shared hit=1847
+                    ->  GroupAggregate  (cost=209.81..898.30 rows=29 width=58) (actual time=23.459..35.539 rows=27.00 loops=1)
+                          Group Key: i.offense_category
+                          Buffers: shared hit=1847
+                          ->  Sort  (cost=209.81..209.95 rows=55 width=106) (actual time=23.165..23.662 rows=5291.00 loops=1)
+                                Sort Key: i.offense_category
+                                Sort Method: quicksort  Memory: 810kB
+                                Buffers: shared hit=1847
+                                ->  Nested Loop  (cost=4.92..208.22 rows=55 width=106) (actual time=1.891..20.794 rows=5291.00 loops=1)
+                                      Buffers: shared hit=1847
+                                      ->  Index Scan using properties_pkey on properties  (cost=0.42..8.44 rows=1 width=58) (actual time=0.028..0.032 rows=1.00 loops=1)
+                                            Index Cond: ((parcel_number)::text = '033185300'::text)
+                                            Filter: (gis_point IS NOT NULL)
+                                            Index Searches: 1
+                                            Buffers: shared hit=4
+                                      ->  Bitmap Heap Scan on incidents i  (cost=4.50..199.66 rows=12 width=48) (actual time=1.860..19.684 rows=5291.00 loops=1)
+                                            Filter: st_dwithin(properties.gis_point, geog, '2000'::double precision, true)
+                                            Rows Removed by Filter: 4231
+                                            Heap Blocks: exact=1711
+                                            Buffers: shared hit=1843
+                                            ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.50 rows=12 width=0) (actual time=1.629..1.629 rows=9522.00 loops=1)
+                                                  Index Cond: (geog && _st_expand(properties.gis_point, '2000'::double precision))
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=132
+Planning Time: 2.994 ms
+Execution Time: 35.714 ms
+
+
+==================== run 4/5: ok, wall 102.6 ms, plain query 70.8 ms / 27 rows ====================
+Sort  (cost=900.29..900.36 rows=29 width=66) (actual time=34.213..34.217 rows=27.00 loops=1)
+  Sort Key: category_counts.incident_count DESC, category_counts.offense_category
+  Sort Method: quicksort  Memory: 27kB
+  Buffers: shared hit=1847
+  ->  WindowAgg  (cost=899.00..899.58 rows=29 width=66) (actual time=34.172..34.197 rows=27.00 loops=1)
+        Window: w1 AS (PARTITION BY category_counts.parcel_number ORDER BY category_counts.incident_count ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=1847
+        ->  Sort  (cost=899.00..899.08 rows=29 width=58) (actual time=34.162..34.168 rows=27.00 loops=1)
+              Sort Key: category_counts.parcel_number, category_counts.incident_count DESC
+              Sort Method: quicksort  Memory: 27kB
+              Buffers: shared hit=1847
+              ->  Subquery Scan on category_counts  (cost=209.81..898.30 rows=29 width=58) (actual time=22.362..34.139 rows=27.00 loops=1)
+                    Buffers: shared hit=1847
+                    ->  GroupAggregate  (cost=209.81..898.30 rows=29 width=58) (actual time=22.361..34.133 rows=27.00 loops=1)
+                          Group Key: i.offense_category
+                          Buffers: shared hit=1847
+                          ->  Sort  (cost=209.81..209.95 rows=55 width=106) (actual time=22.097..22.575 rows=5291.00 loops=1)
+                                Sort Key: i.offense_category
+                                Sort Method: quicksort  Memory: 810kB
+                                Buffers: shared hit=1847
+                                ->  Nested Loop  (cost=4.92..208.22 rows=55 width=106) (actual time=1.782..19.805 rows=5291.00 loops=1)
+                                      Buffers: shared hit=1847
+                                      ->  Index Scan using properties_pkey on properties  (cost=0.42..8.44 rows=1 width=58) (actual time=0.029..0.033 rows=1.00 loops=1)
+                                            Index Cond: ((parcel_number)::text = '033185300'::text)
+                                            Filter: (gis_point IS NOT NULL)
+                                            Index Searches: 1
+                                            Buffers: shared hit=4
+                                      ->  Bitmap Heap Scan on incidents i  (cost=4.50..199.66 rows=12 width=48) (actual time=1.751..19.036 rows=5291.00 loops=1)
+                                            Filter: st_dwithin(properties.gis_point, geog, '2000'::double precision, true)
+                                            Rows Removed by Filter: 4231
+                                            Heap Blocks: exact=1711
+                                            Buffers: shared hit=1843
+                                            ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.50 rows=12 width=0) (actual time=1.526..1.527 rows=9522.00 loops=1)
+                                                  Index Cond: (geog && _st_expand(properties.gis_point, '2000'::double precision))
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=132
+Planning Time: 2.991 ms
+Execution Time: 34.312 ms
+
+
+==================== run 5/5: ok, wall 45.6 ms, plain query 46.7 ms / 27 rows ====================
+Sort  (cost=900.29..900.36 rows=29 width=66) (actual time=32.248..32.252 rows=27.00 loops=1)
+  Sort Key: category_counts.incident_count DESC, category_counts.offense_category
+  Sort Method: quicksort  Memory: 27kB
+  Buffers: shared hit=1847
+  ->  WindowAgg  (cost=899.00..899.58 rows=29 width=66) (actual time=32.210..32.234 rows=27.00 loops=1)
+        Window: w1 AS (PARTITION BY category_counts.parcel_number ORDER BY category_counts.incident_count ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=1847
+        ->  Sort  (cost=899.00..899.08 rows=29 width=58) (actual time=32.200..32.204 rows=27.00 loops=1)
+              Sort Key: category_counts.parcel_number, category_counts.incident_count DESC
+              Sort Method: quicksort  Memory: 27kB
+              Buffers: shared hit=1847
+              ->  Subquery Scan on category_counts  (cost=209.81..898.30 rows=29 width=58) (actual time=21.282..32.183 rows=27.00 loops=1)
+                    Buffers: shared hit=1847
+                    ->  GroupAggregate  (cost=209.81..898.30 rows=29 width=58) (actual time=21.280..32.176 rows=27.00 loops=1)
+                          Group Key: i.offense_category
+                          Buffers: shared hit=1847
+                          ->  Sort  (cost=209.81..209.95 rows=55 width=106) (actual time=21.013..21.437 rows=5291.00 loops=1)
+                                Sort Key: i.offense_category
+                                Sort Method: quicksort  Memory: 810kB
+                                Buffers: shared hit=1847
+                                ->  Nested Loop  (cost=4.92..208.22 rows=55 width=106) (actual time=1.780..18.809 rows=5291.00 loops=1)
+                                      Buffers: shared hit=1847
+                                      ->  Index Scan using properties_pkey on properties  (cost=0.42..8.44 rows=1 width=58) (actual time=0.027..0.030 rows=1.00 loops=1)
+                                            Index Cond: ((parcel_number)::text = '033185300'::text)
+                                            Filter: (gis_point IS NOT NULL)
+                                            Index Searches: 1
+                                            Buffers: shared hit=4
+                                      ->  Bitmap Heap Scan on incidents i  (cost=4.50..199.66 rows=12 width=48) (actual time=1.749..18.063 rows=5291.00 loops=1)
+                                            Filter: st_dwithin(properties.gis_point, geog, '2000'::double precision, true)
+                                            Rows Removed by Filter: 4231
+                                            Heap Blocks: exact=1711
+                                            Buffers: shared hit=1843
+                                            ->  Bitmap Index Scan on perf_incidents_geog_gist  (cost=0.00..4.50 rows=12 width=0) (actual time=1.524..1.525 rows=9522.00 loops=1)
+                                                  Index Cond: (geog && _st_expand(properties.gis_point, '2000'::double precision))
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=132
+Planning Time: 2.831 ms
+Execution Time: 32.334 ms

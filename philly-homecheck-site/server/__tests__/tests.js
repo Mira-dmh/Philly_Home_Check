@@ -33,9 +33,17 @@ test('GET /property/033185300', async () => {
 
 test('GET /property/000000000 (not found)', async () => {
   await supertest(app).get('/property/000000000')
+    .expect(404)
+    .then((res) => {
+      expect(res.body).toStrictEqual({ error: 'Property not found' });
+    });
+});
+
+test('GET /property/33185300 (8-digit link is padded to 033185300)', async () => {
+  await supertest(app).get('/property/33185300')
     .expect(200)
     .then((res) => {
-      expect(res.body).toStrictEqual({});
+      expect(res.body.parcel_number).toEqual('033185300');
     });
 });
 
@@ -135,6 +143,9 @@ test('GET /high_violation_properties', async () => {
     .then((res) => {
       expect(res.body.length).toEqual(10);
       res.body.forEach(r => expect(r.nearest_stop_meters).toBeLessThanOrEqual(500));
+      res.body.forEach(r => expect(r.nearby_stop_count).toBeGreaterThan(0));
+      const counts = res.body.map(r => r.violation_count);
+      expect([...counts].sort((a, b) => b - a)).toStrictEqual(counts);
     });
 });
 
@@ -167,9 +178,9 @@ test('GET /open_violations', async () => {
 
 test('SQL injection attempt is treated as a plain value', async () => {
   await supertest(app).get(`/property/${encodeURIComponent("' OR '1'='1")}`)
-    .expect(200)
+    .expect(404)
     .then((res) => {
-      expect(res.body).toStrictEqual({});
+      expect(res.body).toStrictEqual({ error: 'Property not found' });
     });
 });
 

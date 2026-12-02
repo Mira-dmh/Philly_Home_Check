@@ -1,0 +1,8 @@
+label,case,query,route,feature,params,runs_ok,status,exec_ms_first,exec_ms_min,exec_ms_median,wall_ms_min,wall_ms_median,planning_ms_median,plain_ms_median,exec_ms_all,over_15s
+after,Q5_resolution_time,Q5,GET /resolution_time/:opa_account_num,"Property report > Violations tab > ""How fast problems were resolved""","[""033185300""]",5,ok,644.6,340.2,369.3,367.2,510.6,22.8,362.3,644.6 / 369.3 / 406.9 / 357.9 / 340.2,no
+after,Q6_nearby_incidents_1km,Q6,GET /nearby_incidents/:parcel_number,"Property report > ""Crime nearby"" tab (default 1 km)","[""033185300"",1000]",5,ok,465.4,8.9,9.1,21.2,39.3,2.8,22,465.4 / 9.1 / 9 / 9.2 / 8.9,no
+after,Q6_nearby_incidents_2km,Q6,GET /nearby_incidents/:parcel_number,"Property report > ""Crime nearby"" tab (2 km button)","[""033185300"",2000]",5,ok,148,32.3,34.3,45.6,49.3,2.8,46.5,148 / 33.8 / 35.7 / 34.3 / 32.3,no
+after,Q7_high_violation_properties,Q7,GET /high_violation_properties,"Violations page > ""Properties with many violations close to transit""",[],5,ok,710.8,185.8,233.8,279.3,342.1,17.6,407.7,710.8 / 233.8 / 241.1 / 196.6 / 185.8,no
+after,Q9_high_violation_routes,Q9,GET /high_violation_routes,"Transit page > ""Routes that pass the most problem properties""",[],5,ok,1.9,0.2,0.2,9.4,10.3,0.1,12.8,1.9 / 0.2 / 0.2 / 0.2 / 0.2,no
+after,Q10_open_violations,Q10,GET /open_violations,"Violations page > ""Open violations at an address"" / report ""Open violations""","[""5400 LINDBERGH BLVD""]",5,ok,10.4,0.2,0.2,10.5,11.2,0.4,12.8,10.4 / 0.2 / 0.2 / 0.2 / 0.2,no
+after,Q11_compare_properties,Q11,GET /compare_properties,Compare page (two homes side by side),"[""886760975"",""033185300""]",5,ok,1229.5,449.6,564.2,566.8,683.7,16.9,607.1,1229.5 / 624.4 / 487.5 / 564.2 / 449.6,no

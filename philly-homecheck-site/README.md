@@ -120,7 +120,8 @@ npm test        # stop the running server first; tests hit the live database
 | Web page loads but tables are empty | The API is not running, or `client/src/config.json` port doesn't match `server_port`. |
 | `EADDRINUSE` on 8080 or 3000 | Something is already using the port: `lsof -ti:8080,3000 \| xargs kill`. |
 | Vite errors about the Node version | Upgrade Node (step 1). |
-| Q7 / Q9 pages take ~20 s the first time | Normal; results are cached for 10 minutes after the first load. |
+| Q7 / Q9 pages take ~20 s | The materialized views are missing, so the server fell back to the original SQL. Create them: `node perf/run_sql.js perf/materialized_views.sql --confirm`. |
+| Q7 / Q9 numbers look out of date after re-importing data | Refresh the views: `node perf/run_sql.js perf/refresh_materialized_views.sql --confirm`. |
 
 ## Deployment
 
@@ -189,11 +190,16 @@ loading message while the slower lookups (crime nearby, routes at a stop, the ma
 Users never type a parcel number or a SEPTA stop ID: they pick an address or stop name from an
 autocomplete list (`/search_properties`, `/search_stops`), and the client passes the `parcel_number` /
 `stop_id` of the chosen option to the Q1–Q10 routes. `/search_properties` groups condo units that share
-an address (`parcel_count`) and takes 0.35–0.9 s (no index on `address_normalized`; the database was not
-modified); `/search_stops` takes ~0.03–0.07 s and only returns stops served by at least one route.
+an address (`parcel_count`) and takes ~0.02–0.3 s (trigram GIN index `perf_properties_address_trgm` on `address_normalized`); `/search_stops` takes ~0.03–0.07 s and only returns stops served by at least one route.
 
-Q7 and Q9 take no parameters and need ~20 s on RDS, so the server caches their full result for
-10 minutes and paginates from the cache.
+Q7 and Q9 take no parameters. They read two materialized views (`mv_property_violation_stats`,
+`mv_route_high_violation_stats`, defined in `perf/materialized_views.sql`) and take ~0.2 s and a few ms;
+computed from the base tables they need ~20 s. If the views are missing the server falls back to the
+original SQL. The full result is still cached for 10 minutes and paginated from the cache.
+
+Errors: a database error returns `500 {"error": "Database error"}` (not an empty `200`);
+`/property/:parcel_number` returns `404 {"error": "Property not found"}` for an unknown parcel; invalid
+parameters return `400 {"error": ...}`.
 
 ### Q11: compare two homes (`GET /compare_properties?parcel_a=886760975&parcel_b=033185300`)
 
@@ -211,8 +217,32 @@ latest_violation_date, incidents_within_1km, top_offense_category, top_offense_c
 stops_within_500m, nearest_stop_name, nearest_stop_meters, resolution_vs_city_days,
 value_difference` (this home minus the other) and `violations_vs_other, open_violations_vs_other,
 incidents_vs_other, stops_vs_other` (`Fewer` / `More` / `Same`). 400 if a parcel is missing or both are
-the same property (`33185300` is treated as `033185300`), 404 if either is not found. Takes ~1–2 s (the 1 km
-incident search scans `incidents`, which has no spatial index).
+the same property (`33185300` is treated as `033185300`), 404 if either is not found. Takes ~0.5 s (the 1 km
+incident search uses the GiST index `perf_incidents_geog_gist`).
+
+## Query performance
+
+Measured with `perf/time_queries.js` against RDS (median `EXPLAIN ANALYZE` execution time of 5 runs,
+Dec 2 2026, after the parcel-number fix). Full plans in `perf/results/before_v2/` and `perf/results/after/`;
+report and chart in `perf/results/report_before_v2_vs_after/`. See `perf/README.md`.
+
+| Query | Before | After indexes only | After (indexes + rewrites / views) |
+|-------|--------|--------------------|------------------------------------|
+| Q5 resolution time | 0.84 s | 1.07 s | 0.37 s |
+| Q6 crime within 1 km | 0.15 s | 0.01 s | 0.01 s |
+| Q6 crime within 2 km | 0.15 s | 0.04 s | 0.03 s |
+| Q7 high-violation properties near transit | **20.31 s** | 15.97 s | 0.23 s |
+| Q9 routes near high-violation properties | **23.52 s** | 23.57 s | < 0.01 s |
+| Q10 open violations at an address | 0.50 s | < 0.01 s | < 0.01 s |
+| Q11 compare two homes | 1.06 s | 0.50 s | 0.56 s |
+
+What changed: `perf/optimize.sql` (GiST on `incidents.geog`, B-tree on `violations(opa_account_num, violationstatus)`,
+expression index on `UPPER(TRIM(address_normalized))`, partial covering index for resolved violations,
+`(zip_code, market_value)`, trigram GIN on `address_normalized`, `ANALYZE`); Q5 rewritten to read one
+property's violations through the index and the citywide average only for its categories; Q7 and Q9
+precomputed in materialized views (`perf/materialized_views.sql`, refresh with
+`perf/refresh_materialized_views.sql` after every data import). Q7/Q9 results are identical to the
+original SQL (Q7 now breaks ties by `parcel_number`). Undo everything with `perf/rollback.sql`.
 
 ## Parcel numbers
 

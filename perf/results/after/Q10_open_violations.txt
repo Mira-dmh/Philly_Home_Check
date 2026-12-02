@@ -1,0 +1,181 @@
+# Q10_open_violations  (GET /open_violations)
+# label: after
+# feature: Violations page > "Open violations at an address" / report "Open violations"
+# params: ["5400 LINDBERGH BLVD"]  (address with 68 open violations (non-empty result))
+# SQL source: routes.js (= snapshot)
+# Wed Dec 02 2026 15:44:28 GMT-0500 (Eastern Standard Time)
+# PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+
+-- SQL
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+
+      WITH selected_property AS (
+          SELECT parcel_number, address_normalized
+          FROM properties
+          WHERE UPPER(TRIM(address_normalized)) =
+                UPPER(TRIM($1))
+      ),
+      open_violations AS (
+          SELECT
+              p.parcel_number,
+              p.address_normalized,
+              v.category,
+              v.violationdate
+          FROM selected_property p
+          JOIN violations v
+              ON v.opa_account_num = p.parcel_number
+          WHERE v.violationstatus = 'OPEN'
+      )
+      SELECT
+          parcel_number,
+          address_normalized,
+          category,
+          COUNT(*) AS open_violation_count,
+          MIN(violationdate) AS oldest_violation_date,
+          CURRENT_DATE -
+              (MIN(violationdate) AT TIME ZONE 'America/New_York')::DATE
+              AS oldest_violation_age_days
+      FROM open_violations
+      GROUP BY parcel_number, address_normalized, category
+      ORDER BY open_violation_count DESC,
+               oldest_violation_age_days DESC
+
+
+==================== run 1/5: ok, wall 77.5 ms, plain query 10.2 ms / 1 rows ====================
+Sort  (cost=29.42..29.43 rows=1 width=62) (actual time=10.355..10.358 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=14
+  ->  GroupAggregate  (cost=29.38..29.41 rows=1 width=62) (actual time=10.332..10.334 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=11
+        ->  Sort  (cost=29.38..29.38 rows=1 width=50) (actual time=1.612..1.620 rows=68.00 loops=1)
+              Sort Key: properties.parcel_number, v.category
+              Sort Method: quicksort  Memory: 30kB
+              Buffers: shared hit=11
+              ->  Nested Loop  (cost=0.85..29.37 rows=1 width=50) (actual time=0.870..1.589 rows=68.00 loops=1)
+                    Buffers: shared hit=11
+                    ->  Index Scan using perf_properties_address_upper on properties  (cost=0.42..12.46 rows=2 width=26) (actual time=0.842..0.843 rows=1.00 loops=1)
+                          Index Cond: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=4
+                    ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..8.45 rows=1 width=34) (actual time=0.022..0.726 rows=68.00 loops=1)
+                          Index Cond: (((opa_account_num)::text = (properties.parcel_number)::text) AND ((violationstatus)::text = 'OPEN'::text))
+                          Index Searches: 1
+                          Buffers: shared hit=7
+Planning:
+  Buffers: shared hit=64
+Planning Time: 48.068 ms
+Execution Time: 10.418 ms
+
+
+==================== run 2/5: ok, wall 10.8 ms, plain query 74.3 ms / 1 rows ====================
+Sort  (cost=29.42..29.43 rows=1 width=62) (actual time=0.111..0.112 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=11
+  ->  GroupAggregate  (cost=29.38..29.41 rows=1 width=62) (actual time=0.107..0.108 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=11
+        ->  Sort  (cost=29.38..29.38 rows=1 width=50) (actual time=0.078..0.083 rows=68.00 loops=1)
+              Sort Key: properties.parcel_number, v.category
+              Sort Method: quicksort  Memory: 30kB
+              Buffers: shared hit=11
+              ->  Nested Loop  (cost=0.85..29.37 rows=1 width=50) (actual time=0.027..0.055 rows=68.00 loops=1)
+                    Buffers: shared hit=11
+                    ->  Index Scan using perf_properties_address_upper on properties  (cost=0.42..12.46 rows=2 width=26) (actual time=0.013..0.014 rows=1.00 loops=1)
+                          Index Cond: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=4
+                    ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..8.45 rows=1 width=34) (actual time=0.010..0.026 rows=68.00 loops=1)
+                          Index Cond: (((opa_account_num)::text = (properties.parcel_number)::text) AND ((violationstatus)::text = 'OPEN'::text))
+                          Index Searches: 1
+                          Buffers: shared hit=7
+Planning:
+  Buffers: shared hit=40
+Planning Time: 0.432 ms
+Execution Time: 0.152 ms
+
+
+==================== run 3/5: ok, wall 21.4 ms, plain query 14 ms / 1 rows ====================
+Sort  (cost=29.42..29.43 rows=1 width=62) (actual time=0.114..0.115 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=11
+  ->  GroupAggregate  (cost=29.38..29.41 rows=1 width=62) (actual time=0.110..0.111 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=11
+        ->  Sort  (cost=29.38..29.38 rows=1 width=50) (actual time=0.080..0.085 rows=68.00 loops=1)
+              Sort Key: properties.parcel_number, v.category
+              Sort Method: quicksort  Memory: 30kB
+              Buffers: shared hit=11
+              ->  Nested Loop  (cost=0.85..29.37 rows=1 width=50) (actual time=0.028..0.058 rows=68.00 loops=1)
+                    Buffers: shared hit=11
+                    ->  Index Scan using perf_properties_address_upper on properties  (cost=0.42..12.46 rows=2 width=26) (actual time=0.014..0.014 rows=1.00 loops=1)
+                          Index Cond: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=4
+                    ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..8.45 rows=1 width=34) (actual time=0.010..0.028 rows=68.00 loops=1)
+                          Index Cond: (((opa_account_num)::text = (properties.parcel_number)::text) AND ((violationstatus)::text = 'OPEN'::text))
+                          Index Searches: 1
+                          Buffers: shared hit=7
+Planning:
+  Buffers: shared hit=40
+Planning Time: 0.441 ms
+Execution Time: 0.154 ms
+
+
+==================== run 4/5: ok, wall 11.2 ms, plain query 12.2 ms / 1 rows ====================
+Sort  (cost=29.42..29.43 rows=1 width=62) (actual time=0.147..0.148 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=11
+  ->  GroupAggregate  (cost=29.38..29.41 rows=1 width=62) (actual time=0.143..0.144 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=11
+        ->  Sort  (cost=29.38..29.38 rows=1 width=50) (actual time=0.113..0.117 rows=68.00 loops=1)
+              Sort Key: properties.parcel_number, v.category
+              Sort Method: quicksort  Memory: 30kB
+              Buffers: shared hit=11
+              ->  Nested Loop  (cost=0.85..29.37 rows=1 width=50) (actual time=0.060..0.090 rows=68.00 loops=1)
+                    Buffers: shared hit=11
+                    ->  Index Scan using perf_properties_address_upper on properties  (cost=0.42..12.46 rows=2 width=26) (actual time=0.014..0.015 rows=1.00 loops=1)
+                          Index Cond: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=4
+                    ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..8.45 rows=1 width=34) (actual time=0.042..0.058 rows=68.00 loops=1)
+                          Index Cond: (((opa_account_num)::text = (properties.parcel_number)::text) AND ((violationstatus)::text = 'OPEN'::text))
+                          Index Searches: 1
+                          Buffers: shared hit=7
+Planning:
+  Buffers: shared hit=40
+Planning Time: 0.449 ms
+Execution Time: 0.189 ms
+
+
+==================== run 5/5: ok, wall 10.5 ms, plain query 12.8 ms / 1 rows ====================
+Sort  (cost=29.42..29.43 rows=1 width=62) (actual time=0.113..0.114 rows=1.00 loops=1)
+  Sort Key: (count(*)) DESC, ((CURRENT_DATE - ((min(v.violationdate) AT TIME ZONE 'America/New_York'::text))::date)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=11
+  ->  GroupAggregate  (cost=29.38..29.41 rows=1 width=62) (actual time=0.109..0.110 rows=1.00 loops=1)
+        Group Key: properties.parcel_number, v.category
+        Buffers: shared hit=11
+        ->  Sort  (cost=29.38..29.38 rows=1 width=50) (actual time=0.081..0.085 rows=68.00 loops=1)
+              Sort Key: properties.parcel_number, v.category
+              Sort Method: quicksort  Memory: 30kB
+              Buffers: shared hit=11
+              ->  Nested Loop  (cost=0.85..29.37 rows=1 width=50) (actual time=0.028..0.058 rows=68.00 loops=1)
+                    Buffers: shared hit=11
+                    ->  Index Scan using perf_properties_address_upper on properties  (cost=0.42..12.46 rows=2 width=26) (actual time=0.014..0.014 rows=1.00 loops=1)
+                          Index Cond: (upper(TRIM(BOTH FROM address_normalized)) = '5400 LINDBERGH BLVD'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=4
+                    ->  Index Scan using perf_violations_opa_status on violations v  (cost=0.42..8.45 rows=1 width=34) (actual time=0.011..0.027 rows=68.00 loops=1)
+                          Index Cond: (((opa_account_num)::text = (properties.parcel_number)::text) AND ((violationstatus)::text = 'OPEN'::text))
+                          Index Searches: 1
+                          Buffers: shared hit=7
+Planning:
+  Buffers: shared hit=40
+Planning Time: 0.435 ms
+Execution Time: 0.153 ms

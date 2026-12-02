@@ -1,0 +1,48 @@
+# Index inventory, label=before, Tue Nov 17 2026 14:00:42 GMT-0500 (Eastern Standard Time)
+
+tablename            | indexname                 | indexdef                                                                                           
+---------------------+---------------------------+----------------------------------------------------------------------------------------------------
+incidents            | incidents_pkey            | CREATE UNIQUE INDEX incidents_pkey ON public.incidents USING btree (incident_id)                   
+properties           | idx_properties_gis_point  | CREATE INDEX idx_properties_gis_point ON public.properties USING gist (gis_point)                  
+properties           | properties_pkey           | CREATE UNIQUE INDEX properties_pkey ON public.properties USING btree (parcel_number)               
+septa_stops          | septa_stops_geog_idx      | CREATE INDEX septa_stops_geog_idx ON public.septa_stops USING gist (geog)                          
+septa_stops          | septa_stops_pkey          | CREATE UNIQUE INDEX septa_stops_pkey ON public.septa_stops USING btree (stop_id)                   
+septa_transit_routes | septa_transit_routes_pkey | CREATE UNIQUE INDEX septa_transit_routes_pkey ON public.septa_transit_routes USING btree (route_id)
+stop_routes          | stop_routes_pkey          | CREATE UNIQUE INDEX stop_routes_pkey ON public.stop_routes USING btree (stop_id, route_id)         
+stop_routes          | stop_routes_route_idx     | CREATE INDEX stop_routes_route_idx ON public.stop_routes USING btree (route_id)                    
+violations           | violations_pkey           | CREATE UNIQUE INDEX violations_pkey ON public.violations USING btree (violationnumber)             
+(9 rows)
+
+table_name           | column_name        | data_type         | udt_name 
+---------------------+--------------------+-------------------+----------
+incidents            | geog               | USER-DEFINED      | geography
+incidents            | incident_date      | date              | date     
+properties           | address_normalized | text              | text     
+properties           | gis_point          | USER-DEFINED      | geography
+properties           | market_value       | numeric           | numeric  
+properties           | parcel_number      | character varying | varchar  
+properties           | zip_code           | character varying | varchar  
+septa_stops          | geog               | USER-DEFINED      | geography
+septa_stops          | stop_id            | character varying | varchar  
+septa_transit_routes | route_id           | character varying | varchar  
+stop_routes          | route_id           | character varying | varchar  
+stop_routes          | stop_id            | character varying | varchar  
+violations           | category           | character varying | varchar  
+violations           | opa_account_num    | character varying | varchar  
+violations           | violationstatus    | character varying | varchar  
+(15 rows)
+
+table_name           | live_rows | total_size | index_size | last_analyze | last_autoanalyze                                         
+---------------------+-----------+------------+------------+--------------+----------------------------------------------------------
+incidents            | 120733    | 19 MB      | 4944 kB    |              | Wed Nov 11 2026 15:56:53 GMT-0500 (Eastern Standard Time)
+properties           | 584069    | 138 MB     | 60 MB      |              | Wed Nov 11 2026 16:00:24 GMT-0500 (Eastern Standard Time)
+septa_stops          | 14238     | 2800 kB    | 1392 kB    |              | Wed Nov 11 2026 16:00:08 GMT-0500 (Eastern Standard Time)
+septa_transit_routes | 178       | 64 kB      | 16 kB      |              | Wed Nov 11 2026 15:59:09 GMT-0500 (Eastern Standard Time)
+stop_routes          | 19198     | 2248 kB    | 1256 kB    |              | Wed Nov 11 2026 16:00:25 GMT-0500 (Eastern Standard Time)
+violations           | 730887    | 113 MB     | 34 MB      |              | Wed Nov 11 2026 15:55:54 GMT-0500 (Eastern Standard Time)
+(6 rows)
+
+extname | extversion
+--------+-----------
+postgis | 3.6.3     
+(1 rows)

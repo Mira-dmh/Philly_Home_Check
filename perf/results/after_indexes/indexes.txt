@@ -1,0 +1,55 @@
+# Index inventory, label=after_indexes, Wed Dec 02 2026 15:31:33 GMT-0500 (Eastern Standard Time)
+
+tablename            | indexname                      | indexdef                                                                                                                
+---------------------+--------------------------------+-------------------------------------------------------------------------------------------------------------------------
+incidents            | incidents_pkey                 | CREATE UNIQUE INDEX incidents_pkey ON public.incidents USING btree (incident_id)                                        
+incidents            | perf_incidents_geog_gist       | CREATE INDEX perf_incidents_geog_gist ON public.incidents USING gist (geog)                                             
+properties           | idx_properties_gis_point       | CREATE INDEX idx_properties_gis_point ON public.properties USING gist (gis_point)                                       
+properties           | perf_properties_address_trgm   | CREATE INDEX perf_properties_address_trgm ON public.properties USING gin (address_normalized gin_trgm_ops)              
+properties           | perf_properties_address_upper  | CREATE INDEX perf_properties_address_upper ON public.properties USING btree (upper(TRIM(BOTH FROM address_normalized))) 
+properties           | perf_properties_zip_value      | CREATE INDEX perf_properties_zip_value ON public.properties USING btree (zip_code, market_value DESC)                   
+properties           | properties_pkey                | CREATE UNIQUE INDEX properties_pkey ON public.properties USING btree (parcel_number)                                    
+septa_stops          | septa_stops_geog_idx           | CREATE INDEX septa_stops_geog_idx ON public.septa_stops USING gist (geog)                                               
+septa_stops          | septa_stops_pkey               | CREATE UNIQUE INDEX septa_stops_pkey ON public.septa_stops USING btree (stop_id)                                        
+septa_transit_routes | septa_transit_routes_pkey      | CREATE UNIQUE INDEX septa_transit_routes_pkey ON public.septa_transit_routes USING btree (route_id)                     
+stop_routes          | stop_routes_pkey               | CREATE UNIQUE INDEX stop_routes_pkey ON public.stop_routes USING btree (stop_id, route_id)                              
+stop_routes          | stop_routes_route_idx          | CREATE INDEX stop_routes_route_idx ON public.stop_routes USING btree (route_id)                                         
+violations           | perf_violations_opa_status     | CREATE INDEX perf_violations_opa_status ON public.violations USING btree (opa_account_num, violationstatus)             
+violations           | perf_violations_resolved_cover | CREATE INDEX perf_violations_resolved_cover ON public.violations USING btree (category) INCLUDE (opa_account_num, violationdate, violationresolutiondate) WHERE ((violationresolutiondate IS NOT NULL) AND (violationdate IS NOT NULL))
+violations           | violations_pkey                | CREATE UNIQUE INDEX violations_pkey ON public.violations USING btree (violationnumber)                                  
+(15 rows)
+
+table_name           | column_name        | data_type         | udt_name 
+---------------------+--------------------+-------------------+----------
+incidents            | geog               | USER-DEFINED      | geography
+incidents            | incident_date      | date              | date     
+properties           | address_normalized | text              | text     
+properties           | gis_point          | USER-DEFINED      | geography
+properties           | market_value       | numeric           | numeric  
+properties           | parcel_number      | character varying | varchar  
+properties           | zip_code           | character varying | varchar  
+septa_stops          | geog               | USER-DEFINED      | geography
+septa_stops          | stop_id            | character varying | varchar  
+septa_transit_routes | route_id           | character varying | varchar  
+stop_routes          | route_id           | character varying | varchar  
+stop_routes          | stop_id            | character varying | varchar  
+violations           | category           | character varying | varchar  
+violations           | opa_account_num    | character varying | varchar  
+violations           | violationstatus    | character varying | varchar  
+(15 rows)
+
+table_name           | live_rows | total_size | index_size | last_analyze                                              | last_autoanalyze                                         
+---------------------+-----------+------------+------------+-----------------------------------------------------------+----------------------------------------------------------
+incidents            | 120733    | 27 MB      | 14 MB      | Wed Dec 02 2026 15:31:26 GMT-0500 (Eastern Standard Time) | Wed Nov 11 2026 15:56:53 GMT-0500 (Eastern Standard Time)
+properties           | 583717    | 226 MB     | 133 MB     | Wed Dec 02 2026 15:31:23 GMT-0500 (Eastern Standard Time) | Wed Nov 11 2026 16:00:24 GMT-0500 (Eastern Standard Time)
+septa_stops          | 14238     | 2800 kB    | 1392 kB    | Wed Dec 02 2026 15:31:27 GMT-0500 (Eastern Standard Time) | Wed Nov 11 2026 16:00:08 GMT-0500 (Eastern Standard Time)
+septa_transit_routes | 178       | 64 kB      | 16 kB      | Wed Dec 02 2026 15:31:28 GMT-0500 (Eastern Standard Time) | Wed Nov 11 2026 15:59:09 GMT-0500 (Eastern Standard Time)
+stop_routes          | 19198     | 2248 kB    | 1256 kB    | Wed Dec 02 2026 15:31:27 GMT-0500 (Eastern Standard Time) | Wed Nov 11 2026 16:00:25 GMT-0500 (Eastern Standard Time)
+violations           | 730887    | 158 MB     | 79 MB      | Wed Dec 02 2026 15:31:25 GMT-0500 (Eastern Standard Time) | Wed Nov 11 2026 15:55:54 GMT-0500 (Eastern Standard Time)
+(6 rows)
+
+extname | extversion
+--------+-----------
+pg_trgm | 1.6       
+postgis | 3.6.3     
+(2 rows)
