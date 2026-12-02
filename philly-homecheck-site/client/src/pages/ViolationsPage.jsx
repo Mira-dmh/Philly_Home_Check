@@ -107,7 +107,7 @@ export default function ViolationsPage() {
           <div>
             <p className='eyebrow'>Citywide</p>
             <h3>Properties with many violations close to transit</h3>
-            <p className='query-description'>Properties with more violations than the city average that have a SEPTA stop within 500 m, most violations first. This scans the whole city, so the first load takes about 20 seconds.</p>
+            <p className='query-description'>Properties with more violations than the city average that have a SEPTA stop within 500 m, most violations first. Counts are precomputed for the whole city, so the list loads in under a second.</p>
           </div>
         </div>
         <div className='result-area'>

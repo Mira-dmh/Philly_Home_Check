@@ -56,7 +56,7 @@ export default function PropertyInfoPage() {
     setStopData([]);
     setLoaded(prev => ({ ...prev, violations: false, stops: false }));
     fetch(`${api}/property/${encodeURIComponent(parcel_number)}`)
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : {}))
       .then(resJson => {
         setPropertyData(resJson);
         if (resJson?.address_normalized) {
@@ -73,7 +73,7 @@ export default function PropertyInfoPage() {
 
     fetch(`${api}/resolution_time/${encodeURIComponent(opa)}`)
       .then(res => res.json())
-      .then(resJson => setResolutionData(resJson));
+      .then(resJson => setResolutionData(Array.isArray(resJson) ? resJson : []));
 
     fetch(`${api}/nearby_stops/${encodeURIComponent(parcel_number)}?radius_meters=500&limit=12`)
       .then(res => res.json())
@@ -132,11 +132,6 @@ export default function PropertyInfoPage() {
           <span className='summary-label'>Open violations</span>
           <strong className='summary-value tabular'>{found ? formatNumber(openViolationCount) : '—'}</strong>
           <span className='summary-note'>{openViolationCount === 0 ? 'None listed as open' : 'Still listed as open'}</span>
-        </div>
-        <div className='summary-item'>
-          <span className='summary-label'>Flood zone</span>
-          <strong className='summary-value'>Not available</strong>
-          <span className='summary-note'>Not in the city property records we have</span>
         </div>
         <div className='summary-item'>
           <span className='summary-label'>Nearest transit</span>
@@ -271,30 +266,32 @@ export default function PropertyInfoPage() {
           <p className='query-description'>Average days from a violation to its resolution at this property, compared with the citywide average for the same type.</p>
           {resolutionData.length
             ? (
-              <table className='plain-table'>
-                <thead>
-                  <tr>
-                    <th scope='col'>Type</th>
-                    <th scope='col'>Resolved</th>
-                    <th scope='col'>Here (days)</th>
-                    <th scope='col'>City average (days)</th>
-                    <th scope='col'>Difference</th>
-                    <th scope='col'>Compared with city</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resolutionData.map(row => (
-                    <tr key={row.category}>
-                      <td>{row.category}</td>
-                      <td className='tabular'>{formatNumber(row.violations_with_resolution_time)}</td>
-                      <td className='tabular'>{formatNumber(row.property_avg_resolution_days)}</td>
-                      <td className='tabular'>{formatNumber(row.city_avg_resolution_days)}</td>
-                      <td className='tabular'>{formatNumber(row.difference_days)}</td>
-                      <td><span className={comparisonClass(row.comparison)}>{COMPARISON_LABELS[row.comparison] ?? row.comparison}</span></td>
+              <div className='table-scroll'>
+                <table className='plain-table'>
+                  <thead>
+                    <tr>
+                      <th scope='col'>Type</th>
+                      <th scope='col'>Resolved</th>
+                      <th scope='col'>Here (days)</th>
+                      <th scope='col'>City average (days)</th>
+                      <th scope='col'>Difference</th>
+                      <th scope='col'>Compared with city</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {resolutionData.map(row => (
+                      <tr key={row.category}>
+                        <td>{row.category}</td>
+                        <td className='tabular'>{formatNumber(row.violations_with_resolution_time)}</td>
+                        <td className='tabular'>{formatNumber(row.property_avg_resolution_days)}</td>
+                        <td className='tabular'>{formatNumber(row.city_avg_resolution_days)}</td>
+                        <td className='tabular'>{formatNumber(row.difference_days)}</td>
+                        <td><span className={comparisonClass(row.comparison)}>{COMPARISON_LABELS[row.comparison] ?? row.comparison}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )
             : <p className='demo-note'>No resolved violations for this property.</p>}
           <SourceLink href={SOURCES.violations.href}>{SOURCES.violations.label}</SourceLink>

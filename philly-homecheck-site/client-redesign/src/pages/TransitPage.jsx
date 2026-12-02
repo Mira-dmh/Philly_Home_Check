@@ -33,7 +33,7 @@ export default function TransitPage() {
     setRoutesLoading(true);
     fetch(`${API_URL}/stop_routes/${encodeURIComponent(stopId)}`)
       .then(res => res.json())
-      .then(resJson => setRouteData(resJson))
+      .then(resJson => setRouteData(Array.isArray(resJson) ? resJson : []))
       .catch(err => {
         console.error(err);
         alert('Unable to load routes. Please try again.');
@@ -56,7 +56,7 @@ export default function TransitPage() {
     if (!option) return;
     fetch(`${API_URL}/nearby_stops/${encodeURIComponent(option.parcel_number)}?radius_meters=500&limit=12`)
       .then(res => res.json())
-      .then(resJson => setNearbyStops(resJson));
+      .then(resJson => setNearbyStops(Array.isArray(resJson) ? resJson : []));
   };
 
   const stopName = stop?.stop_name ?? routeData[0]?.stop_name ?? 'this stop';
@@ -150,7 +150,7 @@ export default function TransitPage() {
           <div>
             <p className='eyebrow'>Citywide</p>
             <h3>Routes that pass the most problem properties</h3>
-            <p className='query-description'>“Problem properties” are the 10% of properties with the most code violations. Routes are ranked by how many of them have one of the route’s stops within 750 m. The first load takes about 20 seconds.</p>
+            <p className='query-description'>“Problem properties” are the 10% of properties with the most code violations. Routes are ranked by how many of them have one of the route’s stops within 750 m.</p>
           </div>
         </div>
         <div className='result-area'>

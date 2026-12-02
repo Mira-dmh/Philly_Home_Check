@@ -15,12 +15,12 @@ export default function PropertyCard({ parcelNumber, handleClose }) {
 
   useEffect(() => {
     fetch(`${API_URL}/property/${encodeURIComponent(parcelNumber)}`)
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : {}))
       .then(resJson => setPropertyData(resJson));
 
     fetch(`${API_URL}/property_violations/${encodeURIComponent(formatOpaAccount(parcelNumber))}`)
       .then(res => res.json())
-      .then(resJson => setViolationData(resJson));
+      .then(resJson => setViolationData(Array.isArray(resJson) ? resJson : []));
   }, [parcelNumber]);
 
   const display = value => {
