@@ -62,9 +62,11 @@ ANALYZE;
 
 -- Row counts to expect after a fresh load with schema.sql: properties 583,717; violations 730,887;
 -- incidents 120,733; septa_stops 14,278; septa_transit_routes 178; stop_routes 20,400.
--- The live RDS database, loaded earlier with varchar(50) stop IDs, has septa_stops 14,238 (194 IDs longer
--- than 50 characters were cut, which merged 40 stops) and stop_routes 19,198 (1,202 pairs are missing from it
--- for a reason that was not found: both their stop and their route exist in the live tables).
+-- The live RDS database was first loaded with varchar(50) stop IDs and had septa_stops 14,238 (194 IDs longer
+-- than 50 characters were cut, which merged 40 stops) and stop_routes 19,198 (1,202 pairs were lost because the
+-- first import loaded the pairs while the stops were still being loaded, so their foreign keys failed and the
+-- importer skipped them). On Dec 7, 2026 the three SEPTA tables were reloaded in order (routes, stops, pairs) with
+-- text ids by sql/reload_septa.sql, so the live counts now equal the ones above.
 SELECT 'properties' AS tbl, COUNT(*) FROM properties
 UNION ALL SELECT 'violations', COUNT(*) FROM violations
 UNION ALL SELECT 'incidents', COUNT(*) FROM incidents

@@ -7,7 +7,7 @@ export const DATA_COVERAGE = [
   { name: 'Property records', source: 'Philadelphia OPA Properties and Assessment History', coverage: 'Current assessment snapshot', detail: '583,717 parcels', href: SOURCES.properties.href },
   { name: 'Code violations', source: 'L&I Code Violations', coverage: 'Jan 1, 2019 – Oct 17, 2026', detail: '730,887 violations', href: SOURCES.violations.href },
   { name: 'Crime incidents', source: 'Philadelphia Police crime incidents', coverage: 'Jan 1 – Oct 16, 2026', detail: '120,733 incidents', href: SOURCES.crime.href },
-  { name: 'Transit', source: 'SEPTA public GTFS feed', coverage: SEPTA_COVERAGE, detail: '14,238 stops · 178 routes', href: SOURCES.septa.href },
+  { name: 'Transit', source: 'SEPTA public GTFS feed', coverage: SEPTA_COVERAGE, detail: '14,278 stops · 178 routes', href: SOURCES.septa.href },
 ];
 
 export default function DataCoverage() {

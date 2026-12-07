@@ -1,0 +1,66 @@
+{
+  "label": "after_septa_reload",
+  "runs": 5,
+  "timeout_s": 300,
+  "date": "2026-12-07T16:38:24.817Z",
+  "server_version": "PostgreSQL 18.3 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit",
+  "postgis": "POSTGIS=\"3.6.3 3d12666\" [EXTENSION] PGSQL=\"180\" GEOS=\"3.14.1-CAPI-1.20.5\" PROJ=\"9.5.0 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=/tmp/proj DATABASE_PATH=/rdsdbbin/postgres-18.3.R2/share/proj/proj.db\" (compiled against PROJ 9.5.0) LIBXML=\"2.12.10\" LIBJSON=\"0.18\" LIBPROTOBUF=\"1.4.0\" WAGYU=\"0.5.0 (Internal)\"",
+  "database": "philly_homecheck",
+  "cases": [
+    {
+      "name": "Q5_resolution_time",
+      "params": [
+        "033185300"
+      ],
+      "why": "912 S 58TH ST (site example home), 9-digit opa_account_num as the client sends it",
+      "sql_source": "routes.js (CHANGED since snapshot)"
+    },
+    {
+      "name": "Q6_nearby_incidents_1km",
+      "params": [
+        "033185300",
+        1000
+      ],
+      "why": "example home, default radius 1000 m",
+      "sql_source": "routes.js (= snapshot)"
+    },
+    {
+      "name": "Q6_nearby_incidents_2km",
+      "params": [
+        "033185300",
+        2000
+      ],
+      "why": "largest radius offered in the UI",
+      "sql_source": "routes.js (= snapshot)"
+    },
+    {
+      "name": "Q7_high_violation_properties",
+      "params": [],
+      "why": "no parameters; the server runs the full query and caches it",
+      "sql_source": "routes.js (CHANGED since snapshot)"
+    },
+    {
+      "name": "Q9_high_violation_routes",
+      "params": [],
+      "why": "no parameters; the server runs the full query and caches it",
+      "sql_source": "routes.js (CHANGED since snapshot)"
+    },
+    {
+      "name": "Q10_open_violations",
+      "params": [
+        "5400 LINDBERGH BLVD"
+      ],
+      "why": "address with 68 open violations (non-empty result)",
+      "sql_source": "routes.js (= snapshot)"
+    },
+    {
+      "name": "Q11_compare_properties",
+      "params": [
+        "886760975",
+        "033185300"
+      ],
+      "why": "README example pair (large institutional parcel vs. row house)",
+      "sql_source": "routes.js (= snapshot)"
+    }
+  ]
+}

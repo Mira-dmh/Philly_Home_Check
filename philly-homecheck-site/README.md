@@ -11,8 +11,9 @@ server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
   config.example.json   template for config.json with a placeholder password (committed)
-  sql/schema.sql        CREATE TABLE / view / extensions / base indexes (3NF `incidents` + view `incidents_local`, applied to the live database on Dec 7, 2026; the live SEPTA id columns are still `varchar(50)`, see the header of the file)
+  sql/schema.sql        CREATE TABLE / view / extensions / base indexes (3NF `incidents` + view `incidents_local`, applied to the live database on Dec 7, 2026, together with the `text` SEPTA id columns)
   sql/load_data.sql     psql \copy script that loads the cleaned CSVs
+  sql/reload_septa.sql  the one-transaction SEPTA reload that was run on the live database on Dec 7, 2026 (keep for reference)
   config.js             reads config.json, or environment variables on a deployed server (see Deployment)
   package.json / package-lock.json
   routes.js             route handlers: the 11 SQL queries (Q1–Q11) + 3 auxiliary search routes, all values passed as $1..$n placeholders
@@ -287,6 +288,6 @@ Measured in the database (Nov 13, 2026). Times are America/New_York.
 | `properties` | 583,717 | OPA snapshot (no date column); `year_built` up to 2026 | OpenDataPhilly – Properties and Assessment History |
 | `violations` | 730,887 | `violationdate` Jan 1, 2019 – Oct 17, 2026; resolutions Apr 30, 2019 – Oct 17, 2026; 90,357 still OPEN | OpenDataPhilly – L&I Code Violations, 2019 to present |
 | `incidents` | 120,733 | Jan 1 – Oct 16, 2026 (71 rows dated Dec 31, 2025: late-evening incidents whose UTC dispatch time is Jan 1) | OpenDataPhilly – Crime Incidents 2026 |
-| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,238 / 178 / 19,198 in the deployed database (the cleaned files have 14,278 / 178 / 20,400, which a fresh load with `schema.sql` gives; the deployed `stop_id` column was `varchar(50)`) | SEPTA GTFS schedule, effective Sep 27, 2026 (snapshot). Bus feed valid Sep 27, 2026 – Feb 20, 2027; Regional Rail feed valid Sep 27 – Nov 21, 2026 (from `google_bus.zip` / `google_rail.zip` calendars). | SEPTA GTFS |
+| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,278 / 178 / 20,400 (the cleaned files; the deployed database was reloaded on Dec 7, 2026, after the first import had cut long stop ids to 50 characters and lost 1,202 pairs). 478 stops have no coordinates and 627 stops have no route (stations, entrances, pathway nodes and boarding areas, which GTFS does not attach to trips) | SEPTA GTFS schedule, effective Sep 27, 2026 (snapshot). Bus feed valid Sep 27, 2026 – Feb 20, 2027; Regional Rail feed valid Sep 27 – Nov 21, 2026 (from `google_bus.zip` / `google_rail.zip` calendars). | SEPTA GTFS |
 
 The footer of every page (`client/src/components/DataCoverage.jsx`) shows the same summary; update it if the data is reloaded.

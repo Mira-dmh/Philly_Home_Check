@@ -68,7 +68,8 @@ PostgreSQL with PostGIS, or a new RDS instance). Nothing here runs automatically
 3. **Load the data:** run `philly-homecheck-site/server/sql/load_data.sql` with `psql` from the folder that holds the
    CSV files (it uses `\copy`; read the comments at the top of the file first). A fresh load gives 583,717
    properties, 730,887 violations, 120,733 incidents, 14,278 stops, 178 routes and 20,400 stop–route pairs. The
-   deployed database was loaded earlier with `varchar(50)` stop ids and has 14,238 stops and 19,198 pairs.
+   deployed database was reloaded with these SEPTA counts on Dec 7, 2026 (`philly-homecheck-site/server/sql/reload_septa.sql`;
+   the first import had cut long stop ids and lost 1,202 pairs).
 4. **Add the indexes:** `node perf/run_sql.js perf/optimize.sql --confirm` (needs `server/config.json`, below)
 5. **Create the materialized views used by Q7 and Q9:** `node perf/run_sql.js perf/materialized_views.sql --confirm`
    (run `perf/refresh_materialized_views.sql` after any later re-import).

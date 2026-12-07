@@ -208,16 +208,25 @@ files (NULL vs NULL counts as a match):
 4. **Row order.** Set B's properties and violations are not in the original
    file's order; this pipeline keeps the original order. The database is
    queried by key, so order does not matter.
-5. **SEPTA does not match RDS.** The set B SEPTA files are identical to the
-   originals (14,278 stops, 20,400 pairs) and are reproduced exactly, but RDS
-   holds 14,238 stops and 19,198 pairs (40 and 1,202 fewer). The 40 stops are
-   explained: the live `stop_id` column is `varchar(50)`, 194 of the original
-   ids are 51–79 characters long, the live ids are those ids cut to 50
-   characters, and 40 of them collide. `server/sql/schema.sql` now uses `text`
-   for the SEPTA ids. The 1,202 missing pairs are not explained by that (every
-   pair's stop and route exists in the live tables, and no pair uses a long
-   id); the import step that dropped them was not found. A fresh load with
-   `load_data.sql` gives the file counts (14,278 and 20,400).
+5. **SEPTA did not match RDS (fixed Dec 7, 2026).** The set B SEPTA files are identical to the
+   originals (14,278 stops, 20,400 pairs) and are reproduced exactly. They also agree with the SEPTA GTFS feed
+   they came from (feed v202609271, `stop_times` joined to `trips` gives exactly the 20,400 pairs). The original
+   RDS import lost rows, in two ways:
+   - **40 stops:** the `stop_id` column was `varchar(50)`, 194 of the stop ids are 51–79 characters long (real GTFS
+     ids, plus the `bus_` prefix), the import cut them to 50 characters, and 40 of the cut ids collided (the
+     first stop per cut id was kept).
+   - **1,202 pairs:** the import (Nov 11, 2026, about 15:59–16:00 ET) inserted `stop_routes` in transactions of
+     100 rows, retried a failed batch row by row and skipped rows that still failed. It ran at the same time as
+     the `septa_stops` import, so the first ~1,575 rows of the pair file referred to stops that had not been
+     inserted yet and failed the foreign key. The pairs' stops and routes all exist now; only the pair rows
+     were lost (14 bus routes, 1,092 stops). The transaction ids stored in the live rows and the table
+     statistics (22,201 inserts for 19,198 live rows) point to this; the importer's error log no longer exists. The loader script itself was never in the repository.
+   On Dec 7, 2026 the three SEPTA tables were reloaded one after the other from these files with the id columns
+   changed to `text` (`server/sql/reload_septa.sql`): 14,278 stops, 178 routes, 20,400 pairs, 478 stops without
+   coordinates.
+   627 of the 14,278 stops have no route. That is how the GTFS feed is built, not a loss: they are 14 stations,
+   46 entrances, 495 pathway nodes (elevators, stairs, faregates) and 72 boarding areas, which never appear in
+   `stop_times`. All 13,495 platform stops and all 156 rail stops have at least one route.
 6. **Missing teammate scripts for violations, incidents, and SEPTA.** May's
    property script is on GitHub (`scripts/preprocess_properties.py`). The set B
    scripts for the other three datasets were not in the repository, so the

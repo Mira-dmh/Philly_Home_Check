@@ -64,7 +64,7 @@ What was done:
 
 1. `optimize.sql`: `perf_incidents_geog_gist` (GiST), `perf_incidents_dispatch` (B-tree on `incidents.dispatch_date_time`, added Dec 7 for Q4's date-range filter and created on the live database the same day. Live RDS EXPLAIN ANALYZE medians of 5 after the index: Q4 one day (2026-03-08) 0.61 ms (bitmap index scan), January 2026 14.1 ms (bitmap index scan), default start_date=2026-01-01 with no end 128.5 ms (sequential scan, almost every row). Those three calls were 11.2 / 22.0 / 129.7 ms on the same sargable SQL before the index, and 67.6 / 77.4 / 185.8 ms with the earlier per-row local-date filter), `perf_violations_opa_status`, `perf_properties_address_upper` (expression index on `UPPER(TRIM(address_normalized))`), `perf_violations_resolved_cover`, `perf_properties_zip_value`, and `pg_trgm` plus `perf_properties_address_trgm` (for address autocomplete `ILIKE '%…%'`), then `ANALYZE`.
 2. Indexes alone were not enough for Q7 (still 16 s) or Q9 (still 23.6 s). The time was spent aggregating 730,000 violations (work_mem overflowed to disk), running about 48,000 PostGIS radius lookups, and externally sorting 1.4 million rows. Indexes do not fix that.
-3. So Q7 and Q9 now read materialized views (`materialized_views.sql`): violations are pre-aggregated by `opa_account_num` before the join, and a `LATERAL` lookup finds stops within 500 m for each property (avoiding the 1.4 million-row sort). The results match the original SQL (Q7 also ties on `parcel_number`, so the order matches; Q9 matches all 138 rows). Building the views takes about 55 s. If a view is missing, the server falls back to the original SQL. The 10-minute application cache is unchanged.
+3. So Q7 and Q9 now read materialized views (`materialized_views.sql`): violations are pre-aggregated by `opa_account_num` before the join, and a `LATERAL` lookup finds stops within 500 m for each property (avoiding the 1.4 million-row sort). The results match the original SQL (Q7 also ties on `parcel_number`, so the order matches; Q9 matched all 138 rows at that time). Building the views takes about 55 s. After the SEPTA reload of Dec 7, 2026 (see below) Q9 has 142 rows: the four routes 124, 129, 130 and 133 now appear because their stop–route pairs are back; the other 138 rows and the top 10 are unchanged. `mv_property_violation_stats` still has 142,821 rows, but `nearby_stop_count` is higher for 705 properties (the 40 recovered stops). If a view is missing, the server falls back to the original SQL. The 10-minute application cache is unchanged.
 4. Q5 was rewritten: this property's violations use the `opa_account_num` index, and the citywide average is computed only for the categories this property has (an index-only scan of the covering index). The result matches the original row for row.
 
 **After any data re-import**, always run:
@@ -193,3 +193,12 @@ node perf/run_sql.js perf/rollback.sql --confirm
 - The leading-zero parcel issue was fixed on Nov 18 (55,396 parcels padded to 9 digits). `results/before/` was measured before that fix (Q7 20.38 s, Q9 22.92 s). `results/before_v2/` is the baseline retaken on the same data after the fix; use before_v2 vs after in the report.
 - `queries_snapshot.js` stores the **pre-optimization** SQL, so a dry-run of Q5, Q7, and Q9 currently prints `CHANGED since snapshot`. That is expected.
 - `results/` contains no secrets and may be committed as report evidence; add it to `.gitignore` if you prefer not to.
+
+## SEPTA reload on the live database (Dec 7, 2026)
+
+The first import had cut 194 long stop ids to 50 characters (40 stops merged) and lost 1,202 `stop_routes` rows. The
+three SEPTA tables were reloaded in one transaction (`philly-homecheck-site/server/sql/reload_septa.sql`: id columns to
+`text`, `TRUNCATE`, load routes, stops, pairs, foreign keys, assertions), which needs the two materialized views to be
+dropped first, so the views were recreated with `materialized_views.sql` straight afterwards (about 57 s with no views).
+After: 14,278 stops, 178 routes, 20,400 pairs; the GiST index `septa_stops_geog_idx` and `stop_routes_route_idx` are
+unchanged. Live EXPLAIN ANALYZE medians of 5 (`results/after_septa_reload/`): Q7 171.4 ms, Q9 0.249 ms, Q11 about 0.59 s.

@@ -20,8 +20,10 @@ Steps (what set B does)
                 per route_id (first occurrence), route_short_name -> short_name,
                 route_long_name -> long_name, route_type kept, feed dropped (178 routes).
 
-Note: the RDS database holds 14,238 stops and 19,198 stop-route pairs, i.e. 40 and 1,202 fewer
-than these files. That difference is created by the database import step, not here.
+Note: until Dec 7, 2026 the RDS database held 14,238 stops and 19,198 stop-route pairs, i.e. 40 and 1,202
+fewer than these files. That difference was created by the database import step, not here; the SEPTA
+tables were reloaded from these files on Dec 7 (server/sql/reload_septa.sql) and now have 14,278 / 178 / 20,400.
+The GTFS source, the original CSVs and these cleaned files all agree (see data_processing/README.md, item 5).
 """
 import pandas as pd
 
