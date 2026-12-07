@@ -10,10 +10,10 @@ import { SEPTA_COVERAGE_DETAIL } from '../helpers/sources';
 import { formatCurrency, formatRouteType } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
 
-const EXAMPLE_HOME = { parcel_number: '033185300', address_normalized: '912 S 58TH ST', zip_code: '19143', parcel_count: 1 };
+const EXAMPLE_HOME = { parcel_number: '062253600', address_normalized: '852 N 41ST ST', zip_code: '19104', parcel_count: 1 };
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
 const EXAMPLE_ADDRESSES = [
-  { parcel_number: '033185300', label: '912 S 58th St' },
+  { parcel_number: EXAMPLE_HOME.parcel_number, label: EXAMPLE_HOME.address_normalized },
   { parcel_number: '886760975', label: '5400 Lindbergh Blvd' },
 ];
 
@@ -151,7 +151,7 @@ export default function HomePage() {
             <p className="lede">Enter an address to see the city’s assessed value, L&amp;I code-violation history, police-reported crime nearby, and SEPTA stops.</p>
 
             <form className="hero-search" onSubmit={openReport}>
-              <AddressSearch label="Address" value={heroHome} placeholder="e.g. 912 S 58th St"
+              <AddressSearch label="Address" value={heroHome} placeholder={`e.g. ${EXAMPLE_HOME.address_normalized}`}
                 onChange={(option) => { setHeroHome(option); if (option) navigate(`/properties/${encodeURIComponent(option.parcel_number)}`); }} />
               <button className="button button-primary search-button" type="submit" disabled={!heroHome}>Open report</button>
             </form>

@@ -196,7 +196,7 @@ export default function ComparePage() {
           {error && <p className='demo-note'>{error}</p>}
           {!loading && !error && !rows && (
             <p className='demo-note'>
-              {parcelA || parcelB ? 'Now pick the second home.' : 'Pick two homes to start, e.g. 912 S 58th St and 5400 Lindbergh Blvd.'}
+              {parcelA || parcelB ? 'Now pick the second home.' : 'Pick two homes to start, e.g. 852 N 41ST ST and 5400 Lindbergh Blvd.'}
             </p>
           )}
 
