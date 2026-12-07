@@ -1,4 +1,4 @@
-const { pgTable, varchar, text, integer, numeric, date, time, timestamp } = require('drizzle-orm/pg-core');
+const { pgTable, varchar, text, integer, numeric, timestamp } = require('drizzle-orm/pg-core');
 
 // Drizzle schema for the philly_homecheck database. It only describes the existing tables so Drizzle
 // can build queries for us; it does not create or modify anything in the database.
@@ -30,10 +30,9 @@ const violations = pgTable('violations', {
 
 const incidents = pgTable('incidents', {
   incident_id: varchar().notNull(),
-  incident_date: date(),
-  incident_time: time(),
+  // UTC. The local date, time and hour are derived from it (view incidents_local in sql/schema.sql),
+  // not stored: the live database still has those three columns, but no route reads them.
   dispatch_date_time: timestamp(),
-  hour: integer(),
   offense_category: text(),
 });
 

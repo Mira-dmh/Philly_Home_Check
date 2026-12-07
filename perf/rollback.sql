@@ -3,6 +3,7 @@
 --   psql "host=<RDS host> port=5432 dbname=philly_homecheck user=<user> sslmode=require" -f perf/rollback.sql
 --   node perf/run_sql.js perf/rollback.sql --confirm
 DROP INDEX IF EXISTS perf_incidents_geog_gist;
+DROP INDEX IF EXISTS perf_incidents_dispatch;
 DROP INDEX IF EXISTS perf_septa_stops_geog_gist;
 DROP INDEX IF EXISTS perf_properties_gis_point_gist;
 DROP INDEX IF EXISTS perf_violations_opa_status;

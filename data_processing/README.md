@@ -58,7 +58,12 @@ Every script accepts `--input-dir` (default `<repo>/data/original`),
 | septa transit_routes | derived from `septa_stop_routes.csv` | `septa_cleaned/transit_routes.csv` | route_id, short_name, long_name, route_type |
 
 Set B's incidents file is named `incidents_cleaned (1).csv` (a browser download suffix);
-this pipeline writes `incidents_cleaned.csv`.
+this pipeline writes `incidents_cleaned.csv` (same rows), and `load_data.sql` reads that name.
+
+The incidents file still carries `incident_date`, `incident_time` and `hour` so that it matches set B, but the
+database does not store them (they are derived from `dispatch_date_time`; see `server/sql/schema.sql`).
+`load_data.sql` reads the file into a temporary table, checks the three columns against the view
+`incidents_local` and inserts only the stored columns.
 
 ## Cleaning steps
 
@@ -205,9 +210,14 @@ files (NULL vs NULL counts as a match):
    queried by key, so order does not matter.
 5. **SEPTA does not match RDS.** The set B SEPTA files are identical to the
    originals (14,278 stops, 20,400 pairs) and are reproduced exactly, but RDS
-   holds 14,238 stops and 19,198 pairs (40 and 1,202 fewer). That difference
-   comes from the database import step; the reason is unknown and should be
-   checked with the teammate who loaded SEPTA.
+   holds 14,238 stops and 19,198 pairs (40 and 1,202 fewer). The 40 stops are
+   explained: the live `stop_id` column is `varchar(50)`, 194 of the original
+   ids are 51–79 characters long, the live ids are those ids cut to 50
+   characters, and 40 of them collide. `server/sql/schema.sql` now uses `text`
+   for the SEPTA ids. The 1,202 missing pairs are not explained by that (every
+   pair's stop and route exists in the live tables, and no pair uses a long
+   id); the import step that dropped them was not found. A fresh load with
+   `load_data.sql` gives the file counts (14,278 and 20,400).
 6. **Missing teammate scripts for violations, incidents, and SEPTA.** May's
    property script is on GitHub (`scripts/preprocess_properties.py`). The set B
    scripts for the other three datasets were not in the repository, so the

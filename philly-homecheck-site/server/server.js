@@ -22,6 +22,12 @@ app.get('/health', (req, res) => res.json({ status: 'ok' }));
 for (const name of ['parcel_number', 'opa_account_num']) {
   app.param(name, (req, res, next, value) => { req.params[name] = routes.normalizeParcel(value); next(); });
 }
+// PostgreSQL text cannot contain a NUL byte (%00 in the URL); answer 400 instead of letting the query fail with 500
+for (const name of ['parcel_number', 'opa_account_num', 'stop_id']) {
+  app.param(name, (req, res, next, value) => (
+    value.includes('\u0000') ? res.status(400).json({ error: `${name} contains an invalid character` }) : next()
+  ));
+}
 
 // We use express to define our various API endpoints and
 // provide their handlers that we implemented in routes.js

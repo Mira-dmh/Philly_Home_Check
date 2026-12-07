@@ -38,6 +38,15 @@ CREATE INDEX IF NOT EXISTS perf_incidents_geog_gist
 --     ON properties USING GIST ((gis_point::geography));
 
 -- ---------- B-tree ------------------------------------------------------------------
+-- Q4 incident_categories: the date range (start_date, optional end_date, New York calendar days) is converted to
+-- UTC bounds and applied directly to the timestamp, WHERE dispatch_date_time >= <start> AND dispatch_date_time < <end>
+-- (routes.js). A plain B-tree on that column serves such a range condition, so a narrow range (a day or a month)
+-- reads only its own rows instead of all ~120k. The default call (start_date=2026-01-01, no end_date) matches
+-- almost every row, so it still scans the table; the index does not slow it down. The column is a UTC
+-- wall clock in a timestamp column, which is why no time zone is involved in the index.
+CREATE INDEX IF NOT EXISTS perf_incidents_dispatch
+    ON incidents (dispatch_date_time);
+
 -- Q3, Q5 (property part), Q7, Q9, Q10, Q11: violations joined / filtered by opa_account_num;
 -- Q10 and Q11 also filter violationstatus = 'OPEN'. One composite index serves both.
 CREATE INDEX IF NOT EXISTS perf_violations_opa_status

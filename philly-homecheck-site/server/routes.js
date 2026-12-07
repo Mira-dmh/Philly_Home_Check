@@ -1,5 +1,6 @@
 const { Pool, types } = require('pg');
 const config = require('./config');
+const { queryString, parseIsoDate, isNumber, parsePagination } = require('./validation');
 
 // Override the default parsing for BIGINT (PostgreSQL type ID 20) so COUNT(*) comes back as a number
 types.setTypeParser(20, val => parseInt(val, 10)); // DO NOT DELETE THIS (same as HW4)
@@ -33,23 +34,28 @@ connection.connect((err, client, release) => {
 
 // Optional pagination, same convention as HW4 (page is 1-indexed, page_size defaults to 10).
 // If page is not given, all rows are returned. Values are appended as placeholders, never concatenated.
-const paginate = (sql, params, query) => {
-  const page = parseInt(query.page, 10);
-  if (!page || page < 1) return { sql, params };
-  const pageSize = parseInt(query.page_size, 10) > 0 ? parseInt(query.page_size, 10) : 10;
+// `paging` comes from parsePagination() (validation.js), which the route has already checked.
+const paginate = (sql, params, paging) => {
+  if (!paging.page) return { sql, params };
   const n = params.length;
   return {
     sql: `${sql}\nLIMIT $${n + 1} OFFSET $${n + 2}`,
-    params: [...params, pageSize, (page - 1) * pageSize],
+    params: [...params, paging.pageSize, (paging.page - 1) * paging.pageSize],
   };
 };
 
+// A failed query is a 500, except PostgreSQL "data exception" errors (SQLSTATE class 22, for example a
+// NUL byte, an out-of-range number or an impossible date in a parameter): the caller sent a value the
+// database cannot use, so that is a 400. Routes validate first; this is the safety net.
 const dbError = (res, err) => {
   console.log(err);
+  if (err && typeof err.code === 'string' && err.code.startsWith('22')) {
+    return res.status(400).json({ error: 'Invalid parameter value' });
+  }
   res.status(500).json({ error: 'Database error' });
 };
 
-const isNumber = (v) => v !== '' && v !== null && v !== undefined && !Number.isNaN(Number(v));
+const badRequest = (res, message) => res.status(400).json({ error: message });
 
 // Q7 and Q9 take no parameters. They read the materialized views from perf/materialized_views.sql
 // (well under a second); without the views they scan every property/violation (~20 s each on RDS).
@@ -83,11 +89,9 @@ const cachedRows = async (key, sql, fallbackSql) => {
   return pending.get(key);
 };
 // Same page/page_size convention as paginate(), applied to an in-memory array
-const pageRows = (rows, query) => {
-  const page = parseInt(query.page, 10);
-  if (!page || page < 1) return rows;
-  const pageSize = parseInt(query.page_size, 10) > 0 ? parseInt(query.page_size, 10) : 10;
-  return rows.slice((page - 1) * pageSize, page * pageSize);
+const pageRows = (rows, paging) => {
+  if (!paging.page) return rows;
+  return rows.slice((paging.page - 1) * paging.pageSize, paging.page * paging.pageSize);
 };
 
 /**********
@@ -152,15 +156,24 @@ const property = async function(req, res) {
  * Answers:    Properties in one ZIP code whose assessed market value is in the range, most expensive first.
  * Tables:     properties
  * Speed:      Composite index perf_properties_zip_value (zip_code, market_value DESC) serves filter and sort.
- * Returns:    200 array | 400 if the values are not numbers | 500
+ * Returns:    200 array | 400 if the values are not numbers, min_value > max_value, or page/page_size are invalid | 500
  ****************************************************************************/
 const properties = async function(req, res) {
-  const zipCode = req.query.zip_code ?? '19104';
+  const rawZip = queryString(req.query.zip_code);   // undefined = absent, null = array/object
+  const zipCode = rawZip === undefined ? '19104' : rawZip;
   const minValue = req.query.min_value ?? 150000;
   const maxValue = req.query.max_value ?? 700000;
-  if (!isNumber(minValue) || !isNumber(maxValue)) {
-    return res.status(400).json({ error: 'min_value and max_value must be numbers' });
+  if (zipCode === null || zipCode.length > 10) {
+    return badRequest(res, 'zip_code must be a single value of at most 10 characters');
   }
+  if (!isNumber(minValue) || !isNumber(maxValue)) {
+    return badRequest(res, 'min_value and max_value must be numbers');
+  }
+  if (Number(minValue) > Number(maxValue)) {
+    return badRequest(res, 'min_value must be less than or equal to max_value');
+  }
+  const paging = parsePagination(req.query);
+  if (paging.error) return badRequest(res, paging.error);
 
   try {
     const { sql, params } = paginate(`
@@ -168,7 +181,7 @@ const properties = async function(req, res) {
       FROM properties
       WHERE zip_code = $1
         AND market_value BETWEEN $2 AND $3
-      ORDER BY market_value DESC NULLS LAST, parcel_number`, [zipCode, minValue, maxValue], req.query);
+      ORDER BY market_value DESC NULLS LAST, parcel_number`, [zipCode, minValue, maxValue], paging);
 
     const data = await connection.query(sql, params);
     res.json(data.rows);
@@ -205,27 +218,63 @@ const property_violations = async function(req, res) {
 
 /*****************************************************************************
  * Route 4 (Q4) - crime incidents per offense category and year
- * Endpoint:   GET /incident_categories[?start_date=2026-01-01]
- * Params:     start_date: YYYY-MM-DD (default 2026-01-01), validated with a regular expression
- * Answers:    Citywide number of incidents per offense category per year since start_date (Safety page).
- * Tables:     incidents (aggregate with GROUP BY year, category)
- * Returns:    200 array | 400 for a bad date | 500
+ * Endpoint:   GET /incident_categories[?start_date=2026-01-01[&end_date=2026-12-31]]
+ * Params:     start_date: YYYY-MM-DD (default 2026-01-01) and optional end_date: YYYY-MM-DD, both inclusive and
+ *             read as America/New_York calendar days. Both must be real calendar dates (2026-13-45 and
+ *             2026-02-29 are rejected) and start_date <= end_date.
+ * Answers:    Citywide number of incidents per offense category per year in the date range (Safety page).
+ * Tables:     incidents (aggregate with GROUP BY year, category). The table stores one timestamp,
+ *             dispatch_date_time (a UTC wall clock in a timestamp column), and no derived date columns (3NF);
+ *             schema.sql defines the view incidents_local with the local date, time and hour.
+ * Optimized:  The date range is turned into UTC bounds once (local midnight of start_date, and local midnight
+ *             after end_date) and compared with dispatch_date_time itself, so the filter is a plain range
+ *             condition that the B-tree index perf_incidents_dispatch (perf/optimize.sql) can serve. Converting
+ *             every row to local time just to filter (WHERE local_date >= ...) cannot use an index. Live RDS,
+ *             EXPLAIN ANALYZE, median of 5 runs: without the index, one day 67.6 -> 11.2 ms, one month 77.4 ->
+ *             22.0 ms, default call 185.8 -> 129.7 ms. After perf_incidents_dispatch was created on live RDS
+ *             (Dec 7): one day 0.61 ms (bitmap index scan), one month 14.1 ms (bitmap index scan), default call
+ *             128.5 ms (still a sequential scan: the default range matches almost every row). The year in the
+ *             SELECT list is still converted per row.
+ * Returns:    200 array | 400 for a bad or reversed date | 500
  ****************************************************************************/
+// Local (America/New_York) calendar time of an incident, computed from the one stored timestamp (UTC).
+const INCIDENT_LOCAL_TIME = "(dispatch_date_time AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York')";
+// UTC wall-clock instant at which a New York calendar day starts. A date has no time zone, so
+// date::timestamp is read as New York local midnight (-> timestamptz) and AT TIME ZONE 'UTC' turns that instant
+// into the UTC wall clock that dispatch_date_time holds. Midnight always exists in New York (the DST
+// change is at 2 a.m.), so the conversion is never ambiguous.
+const NY_DAY_START_AS_UTC = (placeholder) =>
+  `((${placeholder}::date)::timestamp AT TIME ZONE 'America/New_York' AT TIME ZONE 'UTC')`;
+// First instant after end_date's New York day (end_date is inclusive, the bound is exclusive)
+const NY_NEXT_DAY_START_AS_UTC = (placeholder) =>
+  `((${placeholder}::date + 1)::timestamp AT TIME ZONE 'America/New_York' AT TIME ZONE 'UTC')`;
+
 const incident_categories = async function(req, res) {
-  const startDate = req.query.start_date ?? '2026-01-01';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-    return res.status(400).json({ error: 'start_date must be YYYY-MM-DD' });
+  const rawStart = queryString(req.query.start_date);   // undefined = absent, null = array/object
+  const startDate = parseIsoDate(rawStart === undefined ? '2026-01-01' : rawStart);
+  if (!startDate) {
+    return badRequest(res, 'start_date must be a valid calendar date in YYYY-MM-DD format');
+  }
+  const rawEnd = queryString(req.query.end_date);
+  const endDate = rawEnd === undefined ? null : parseIsoDate(rawEnd);
+  if (rawEnd !== undefined && !endDate) {
+    return badRequest(res, 'end_date must be a valid calendar date in YYYY-MM-DD format');
+  }
+  if (endDate && startDate > endDate) {
+    return badRequest(res, 'start_date must be on or before end_date');
   }
   try {
+    const params = endDate ? [startDate, endDate] : [startDate];
     const data = await connection.query(`
-      SELECT EXTRACT(YEAR FROM incident_date)::INTEGER AS year,
+      SELECT EXTRACT(YEAR FROM ${INCIDENT_LOCAL_TIME})::INTEGER AS year,
              offense_category,
              COUNT(*) AS incident_count
       FROM incidents
-      WHERE incident_date >= $1::DATE
+      WHERE dispatch_date_time >= ${NY_DAY_START_AS_UTC('$1')}
+        ${endDate ? `AND dispatch_date_time < ${NY_NEXT_DAY_START_AS_UTC('$2')}` : ''}
       GROUP BY 1, 2
-      ORDER BY year DESC, incident_count DESC
-    `, [startDate]);
+      ORDER BY year DESC, incident_count DESC, offense_category
+    `, params);
     res.json(data.rows);
   } catch (err) {
     dbError(res, err);
@@ -317,7 +366,7 @@ const resolution_time = async function(req, res) {
 const nearby_incidents = async function(req, res) {
   const radius = req.query.radius_meters ?? 1000;
   if (!isNumber(radius) || Number(radius) <= 0 || Number(radius) > 5000) {
-    return res.status(400).json({ error: 'radius_meters must be a number between 0 and 5000' });
+    return badRequest(res, 'radius_meters must be a number between 0 and 5000');
   }
   try {
     const data = await connection.query(`
@@ -441,9 +490,11 @@ const high_violation_properties = async function(req, res) {
           nearest_stop_meters,
           parcel_number`;
 
+  const paging = parsePagination(req.query);
+  if (paging.error) return badRequest(res, paging.error);
   try {
     const rows = await cachedRows('q7', sql, Q7_LEGACY_SQL);
-    res.json(pageRows(rows, req.query));
+    res.json(pageRows(rows, paging));
   } catch (err) {
     dbError(res, err);
   }
@@ -562,9 +613,11 @@ const high_violation_routes = async function(req, res) {
       FROM mv_route_high_violation_stats
       ORDER BY route_rank, route_id`;
 
+  const paging = parsePagination(req.query);
+  if (paging.error) return badRequest(res, paging.error);
   try {
     const rows = await cachedRows('q9', sql, Q9_LEGACY_SQL);
-    res.json(pageRows(rows, req.query));
+    res.json(pageRows(rows, paging));
   } catch (err) {
     dbError(res, err);
   }
@@ -583,9 +636,9 @@ const high_violation_routes = async function(req, res) {
  * Returns:    200 array | 400 if address is missing | 500
  ****************************************************************************/
 const open_violations = async function(req, res) {
-  const address = req.query.address;
+  const address = queryString(req.query.address);
   if (!address || !address.trim()) {
-    return res.status(400).json({ error: 'address query parameter is required' });
+    return badRequest(res, 'address query parameter is required (a single value)');
   }
   try {
     const data = await connection.query(`
@@ -653,13 +706,13 @@ const parseLimit = (limit) => {
  * Tables:     properties; trigram GIN index perf_properties_address_trgm serves ILIKE '%text%'.
  ****************************************************************************/
 const search_properties = async function(req, res) {
-  const address = (req.query.address ?? '').trim();
+  const address = (queryString(req.query.address) ?? '').trim();
   const limit = parseLimit(req.query.limit);
   if (address.length < 2) {
-    return res.status(400).json({ error: 'address must contain at least 2 characters' });
+    return badRequest(res, 'address must contain at least 2 characters');
   }
   if (limit === null) {
-    return res.status(400).json({ error: 'limit must be an integer between 1 and 25' });
+    return badRequest(res, 'limit must be an integer between 1 and 25');
   }
   try {
     const data = await connection.query(`
@@ -691,13 +744,13 @@ const search_properties = async function(req, res) {
  * Tables:     septa_stops JOIN stop_routes JOIN septa_transit_routes
  ****************************************************************************/
 const search_stops = async function(req, res) {
-  const name = (req.query.name ?? '').trim();
+  const name = (queryString(req.query.name) ?? '').trim();
   const limit = parseLimit(req.query.limit);
   if (name.length < 2) {
-    return res.status(400).json({ error: 'name must contain at least 2 characters' });
+    return badRequest(res, 'name must contain at least 2 characters');
   }
   if (limit === null) {
-    return res.status(400).json({ error: 'limit must be an integer between 1 and 25' });
+    return badRequest(res, 'limit must be an integer between 1 and 25');
   }
   try {
     const data = await connection.query(`
@@ -736,10 +789,10 @@ const nearby_stops = async function(req, res) {
   const radius = req.query.radius_meters ?? 500;
   const limit = parseLimit(req.query.limit);
   if (!isNumber(radius) || Number(radius) <= 0 || Number(radius) > 2000) {
-    return res.status(400).json({ error: 'radius_meters must be a number between 0 and 2000' });
+    return badRequest(res, 'radius_meters must be a number between 0 and 2000');
   }
   if (limit === null) {
-    return res.status(400).json({ error: 'limit must be an integer between 1 and 25' });
+    return badRequest(res, 'limit must be an integer between 1 and 25');
   }
   try {
     const data = await connection.query(`
@@ -791,13 +844,13 @@ function normalizeParcel(value) {
  * Returns:    200 two rows | 400 | 404 if one property is missing | 500
  ****************************************************************************/
 const compare_properties = async function(req, res) {
-  const parcelA = normalizeParcel(req.query.parcel_a);
-  const parcelB = normalizeParcel(req.query.parcel_b);
+  const parcelA = normalizeParcel(queryString(req.query.parcel_a));
+  const parcelB = normalizeParcel(queryString(req.query.parcel_b));
   if (!parcelA || !parcelB) {
-    return res.status(400).json({ error: 'parcel_a and parcel_b are both required' });
+    return badRequest(res, 'parcel_a and parcel_b are both required (one value each)');
   }
   if (parcelA === parcelB) {
-    return res.status(400).json({ error: 'parcel_a and parcel_b must be two different properties' });
+    return badRequest(res, 'parcel_a and parcel_b must be two different properties');
   }
   try {
     const data = await connection.query(`

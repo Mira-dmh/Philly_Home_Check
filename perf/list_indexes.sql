@@ -18,7 +18,7 @@ WHERE c.table_schema = 'public'
       ('properties', 'gis_point'), ('properties', 'parcel_number'), ('properties', 'address_normalized'),
       ('properties', 'zip_code'), ('properties', 'market_value'),
       ('violations', 'opa_account_num'), ('violations', 'violationstatus'), ('violations', 'category'),
-      ('incidents', 'geog'), ('incidents', 'incident_date'),
+      ('incidents', 'geog'), ('incidents', 'incident_date'), ('incidents', 'dispatch_date_time'),
       ('septa_stops', 'geog'), ('septa_stops', 'stop_id'),
       ('stop_routes', 'stop_id'), ('stop_routes', 'route_id'),
       ('septa_transit_routes', 'route_id'))

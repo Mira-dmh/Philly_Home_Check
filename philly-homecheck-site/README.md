@@ -11,17 +11,19 @@ server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
   config.example.json   template for config.json with a placeholder password (committed)
-  sql/schema.sql        CREATE TABLE / extensions / base indexes (matches the deployed database)
+  sql/schema.sql        CREATE TABLE / view / extensions / base indexes (3NF `incidents` + view `incidents_local`; the live database still has the old derived columns, see the header of the file)
   sql/load_data.sql     psql \copy script that loads the cleaned CSVs
   config.js             reads config.json, or environment variables on a deployed server (see Deployment)
   package.json / package-lock.json
   routes.js             route handlers: the 11 SQL queries (Q1–Q11) + 3 auxiliary search routes, all values passed as $1..$n placeholders
   queries/q11_compare_properties.sql  commented copy of Q11 (compare two homes); a test checks it matches routes.js
   server.js             maps every GET route to its handler
+  validation.js         input checks shared by the routes (real calendar dates, numbers, paging); a bad value is a 400
   schema.js             Drizzle description of the tables (no geography columns)
   orm_routes.js         Route 11: /orm/properties, Q2 written with Drizzle
   __tests__/tests.js    Jest + supertest tests (live database)
   __tests__/error-handling.test.js  500/404 responses and Q7/Q9 materialized-view fallback
+  __tests__/validation.test.js  offline test: 400 for every kind of bad input, without touching the database
   __tests__/property-attributes.test.js  property columns, geography, and missing values
   __tests__/compare-sql.test.js  offline test: Q11 in routes.js == queries/q11_compare_properties.sql, parameterized
   __tests__/results.json expected results used by the tests
@@ -121,7 +123,7 @@ npm start
 
 ### 5. Run the tests (optional)
 
-The suite has 33 tests. Most use Jest + supertest against the live database, so stop the running
+The suite has 135 tests (101 of them are offline validation cases in `validation.test.js`; about 93% statement coverage). Most of the rest use Jest + supertest against the live database (read-only), so stop the running
 server first. `compare-sql.test.js` is offline and checks that Q11 in `routes.js` matches
 `queries/q11_compare_properties.sql`.
 
@@ -194,7 +196,7 @@ loading message while the slower lookups (crime nearby, routes at a stop, the ma
 | `GET /property/:parcel_number` | Q1 | route param | PropertyInfoPage, PropertyCard |
 | `GET /properties` | Q2 | `zip_code`, `min_value`, `max_value` (defaults 19104 / 150000 / 700000), optional `page`, `page_size` | PropertiesPage, HomePage |
 | `GET /property_violations/:opa_account_num` | Q3 | route param | PropertyInfoPage, PropertyCard |
-| `GET /incident_categories` | Q4 | `start_date` (YYYY-MM-DD, default 2026-01-01) | SafetyPage |
+| `GET /incident_categories` | Q4 | `start_date` (YYYY-MM-DD, default 2026-01-01), optional `end_date` (YYYY-MM-DD, inclusive); real New York calendar days, `start_date` <= `end_date`; the range is converted to UTC bounds on `dispatch_date_time` so index `perf_incidents_dispatch` can serve it (on live RDS after the index, Dec 7: one day 0.61 ms, January 14.1 ms, default call 128.5 ms) | SafetyPage |
 | `GET /resolution_time/:opa_account_num` | Q5 | route param | PropertyInfoPage |
 | `GET /nearby_incidents/:parcel_number` | Q6 | `radius_meters` (default 1000) | PropertyInfoPage, HomePage |
 | `GET /high_violation_properties` | Q7 | optional `page`, `page_size` | ViolationsPage |
@@ -219,7 +221,11 @@ original SQL. The full result is still cached for 10 minutes and paginated from 
 
 Errors: a database error returns `500 {"error": "Database error"}` (not an empty `200`);
 `/property/:parcel_number` returns `404 {"error": "Property not found"}` for an unknown parcel; invalid
-parameters return `400 {"error": ...}`.
+parameters return `400 {"error": ...}` before any query runs (`validation.js`): dates must be real calendar dates
+(`2026-13-45` is rejected) and `start_date` must not be after `end_date`; `min_value`, `max_value`, `radius_meters`
+and `limit` must be plain decimal numbers in range (and `min_value` <= `max_value`); `page` is an integer 1–1,000,000
+and `page_size` 1–1,000; a parameter given twice (`?a=1&a=2`) or a NUL byte (`%00`) in a route parameter is a 400.
+A PostgreSQL data exception (SQLSTATE class 22) that still slips through is also reported as 400.
 
 ### Q11: compare two homes (`GET /compare_properties?parcel_a=886760975&parcel_b=033185300`)
 
@@ -281,6 +287,6 @@ Measured in the database (Nov 13, 2026). Times are America/New_York.
 | `properties` | 583,717 | OPA snapshot (no date column); `year_built` up to 2026 | OpenDataPhilly – Properties and Assessment History |
 | `violations` | 730,887 | `violationdate` Jan 1, 2019 – Oct 17, 2026; resolutions Apr 30, 2019 – Oct 17, 2026; 90,357 still OPEN | OpenDataPhilly – L&I Code Violations, 2019 to present |
 | `incidents` | 120,733 | Jan 1 – Oct 16, 2026 (71 rows dated Dec 31, 2025: late-evening incidents whose UTC dispatch time is Jan 1) | OpenDataPhilly – Crime Incidents 2026 |
-| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,238 / 178 / 19,198 | SEPTA GTFS schedule, effective Sep 27, 2026 (snapshot). Bus feed valid Sep 27, 2026 – Feb 20, 2027; Regional Rail feed valid Sep 27 – Nov 21, 2026 (from `google_bus.zip` / `google_rail.zip` calendars). | SEPTA GTFS |
+| `septa_stops` / `septa_transit_routes` / `stop_routes` | 14,238 / 178 / 19,198 in the deployed database (the cleaned files have 14,278 / 178 / 20,400, which a fresh load with `schema.sql` gives; the deployed `stop_id` column was `varchar(50)`) | SEPTA GTFS schedule, effective Sep 27, 2026 (snapshot). Bus feed valid Sep 27, 2026 – Feb 20, 2027; Regional Rail feed valid Sep 27 – Nov 21, 2026 (from `google_bus.zip` / `google_rail.zip` calendars). | SEPTA GTFS |
 
 The footer of every page (`client/src/components/DataCoverage.jsx`) shows the same summary; update it if the data is reloaded.

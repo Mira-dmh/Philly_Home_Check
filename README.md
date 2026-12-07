@@ -58,12 +58,17 @@ PostgreSQL with PostGIS, or a new RDS instance). Nothing here runs automatically
 
 1. **Get the cleaned CSV files.** Either run the cleaning pipeline above on the raw files, or ask a teammate for
    the cleaned files used for the deployed database (`properties_import_processed_fixed.csv`,
-   `violation_clean.csv`, `incidents_cleaned (1).csv`, `septa_cleaned/*.csv`). `parcel_number`,
+   `violation_clean.csv`, `incidents_cleaned.csv`, `septa_cleaned/*.csv`; an earlier download of the incidents file is
+   named `incidents_cleaned (1).csv`, rename it). `parcel_number`,
    `opa_account_num` and `zip_code` must stay text: a spreadsheet that turns `033185300` into `33185300`
    breaks the property/violation join.
 2. **Create the tables:** `psql "host=<host> port=5432 dbname=philly_homecheck user=<user> sslmode=require" -f philly-homecheck-site/server/sql/schema.sql`
+   (`incidents` stores only `dispatch_date_time`; the view `incidents_local` derives the local date, time and hour.
+   SEPTA ids are `text`, so long stop ids are not cut.)
 3. **Load the data:** run `philly-homecheck-site/server/sql/load_data.sql` with `psql` from the folder that holds the
-   CSV files (it uses `\copy`; read the comments at the top of the file first).
+   CSV files (it uses `\copy`; read the comments at the top of the file first). A fresh load gives 583,717
+   properties, 730,887 violations, 120,733 incidents, 14,278 stops, 178 routes and 20,400 stop–route pairs. The
+   deployed database was loaded earlier with `varchar(50)` stop ids and has 14,238 stops and 19,198 pairs.
 4. **Add the indexes:** `node perf/run_sql.js perf/optimize.sql --confirm` (needs `server/config.json`, below)
 5. **Create the materialized views used by Q7 and Q9:** `node perf/run_sql.js perf/materialized_views.sql --confirm`
    (run `perf/refresh_materialized_views.sql` after any later re-import).

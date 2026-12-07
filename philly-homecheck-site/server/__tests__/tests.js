@@ -108,6 +108,16 @@ test('GET /incident_categories', async () => {
       });
     });
   await supertest(app).get('/incident_categories?start_date=bad').expect(400);
+  await supertest(app).get('/incident_categories?start_date=2026-13-45').expect(400);   // was a 500
+  await supertest(app).get('/incident_categories?start_date=2026-06-01&end_date=2026-01-01').expect(400);
+});
+
+test('GET /incident_categories with end_date counts only that range', async () => {
+  const all = await supertest(app).get('/incident_categories?start_date=2026-01-01').expect(200);
+  const jan = await supertest(app).get('/incident_categories?start_date=2026-01-01&end_date=2026-01-31').expect(200);
+  const total = (rows) => rows.reduce((sum, r) => sum + r.incident_count, 0);
+  expect(total(jan.body)).toBeGreaterThan(0);
+  expect(total(jan.body)).toBeLessThan(total(all.body));
 });
 
 test('GET /resolution_time/033185300', async () => {
