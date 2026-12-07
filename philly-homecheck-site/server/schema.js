@@ -31,7 +31,7 @@ const violations = pgTable('violations', {
 const incidents = pgTable('incidents', {
   incident_id: varchar().notNull(),
   // UTC. The local date, time and hour are derived from it (view incidents_local in sql/schema.sql),
-  // not stored: the live database still has those three columns, but no route reads them.
+  // not stored (the three columns were dropped from the live database on Dec 7, 2026).
   dispatch_date_time: timestamp(),
   offense_category: text(),
 });

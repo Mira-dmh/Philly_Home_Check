@@ -1,13 +1,16 @@
 -- Philly HomeCheck: database schema (PostgreSQL 18 + PostGIS 3.6).
 -- Reconstructed from the live RDS catalog (information_schema / pg_constraint / pg_indexes, Dec 5, 2026),
 -- including the varchar lengths and numeric precisions, and then corrected in two places (Dec 7, 2026).
--- The live database still has the old definitions, so a fresh load with this file differs from it in:
 --   1. incidents stores only dispatch_date_time; incident_date, incident_time and hour are no longer columns
 --      (they were derived from dispatch_date_time, which broke third normal form). The view incidents_local
 --      returns them, computed with the same expression the old loader used (America/New_York).
+--      The live RDS database was migrated to this definition on Dec 7, 2026 (the three columns were dropped and
+--      the view created; a row-by-row md5 of the view equals the md5 of the dropped columns).
 --   2. septa_stops.stop_id, septa_transit_routes.route_id and stop_routes.stop_id / route_id are TEXT. They
---      were varchar(50), which cut 194 stop IDs (up to 79 characters) to 50 characters.
--- The API (routes.js) works with both versions: it reads only dispatch_date_time.
+--      were varchar(50), which cut 194 stop IDs (up to 79 characters) to 50 characters. The live database
+--      has NOT been changed for this: its SEPTA columns are still varchar(50) and it still has the shorter
+--      row counts (see load_data.sql), so a fresh load with this file differs from the live database there.
+-- The API (routes.js) reads only dispatch_date_time, so it works with either version.
 --
 -- Run once on an empty database, then continue with load_data.sql:
 --   psql "host=<RDS host> port=5432 dbname=philly_homecheck user=<user> sslmode=require" -f schema.sql

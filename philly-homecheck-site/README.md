@@ -11,7 +11,7 @@ server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
   config.example.json   template for config.json with a placeholder password (committed)
-  sql/schema.sql        CREATE TABLE / view / extensions / base indexes (3NF `incidents` + view `incidents_local`; the live database still has the old derived columns, see the header of the file)
+  sql/schema.sql        CREATE TABLE / view / extensions / base indexes (3NF `incidents` + view `incidents_local`, applied to the live database on Dec 7, 2026; the live SEPTA id columns are still `varchar(50)`, see the header of the file)
   sql/load_data.sql     psql \copy script that loads the cleaned CSVs
   config.js             reads config.json, or environment variables on a deployed server (see Deployment)
   package.json / package-lock.json
