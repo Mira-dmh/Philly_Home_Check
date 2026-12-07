@@ -1,194 +1,195 @@
-# Philly HomeCheck 查询性能测试工具（perf/）
+# Philly HomeCheck query timing tools (`perf/`)
 
-这套工具用来回应 mentor 的两条要求：
+These tools address two requirements from the course mentor:
 
-1. 用执行时间证明**至少 2 个查询在优化前超过 15 秒**。
-2. 证明优化后变快了：给出 before/after 对比表和柱状图，可以直接放进 final report。
+1. Show with execution times that **at least two queries took more than 15 seconds before optimization**.
+2. Show that the queries got faster after optimization, with a before/after table and a bar chart that can go into the final report.
 
-每个查询对应网站上的哪个功能，见 `api_spec_revised.md` 第 1.4 节 "Query-to-feature mapping"，下面的表里也列了。
+Which website feature each query powers is listed in the table below, and in the "API routes" section of `philly-homecheck-site/README.md`.
 
-**安全说明：**
+**Safety:**
 
-- `time_queries.js` 只做 `EXPLAIN ANALYZE` 和 `SELECT`，并在会话里设置 `default_transaction_read_only = on`。即使 SQL 写错，数据库也会拒绝写入。
-- 数据库账号密码从 `philly-homecheck-site/server/config.json` 读取，经 `server/config.js` 加载，也支持 `RDS_*` 环境变量。**密码不会打印，也不会写进结果文件。**
-- 会改数据库的只有 `optimize.sql`、`rollback.sql` 和 `drop_existing_for_baseline.sql`。它们**不会自动运行**，必须手动执行，用 `run_sql.js` 时还要加 `--confirm`。执行前请先得到全组同意。
+- `time_queries.js` only runs `EXPLAIN ANALYZE` and `SELECT`, and sets `default_transaction_read_only = on` for the session. Postgres will reject a write even if the SQL is wrong.
+- Database credentials are loaded from `philly-homecheck-site/server/config.json` through `server/config.js`, or from the `RDS_*` environment variables. **The password is never printed and never written to the result files.**
+- The only files that change the database are `optimize.sql`, `materialized_views.sql`, `refresh_materialized_views.sql`, `rollback.sql`, and (once filled in) `drop_existing_for_baseline.sql`. They **do not run automatically**. When you use `run_sql.js`, you must pass `--confirm`. Get the team's approval before running any of them.
 
-## 文件
+## Files
 
-| 文件 | 作用 | 会改数据库吗 |
+| File | Role | Changes the database? |
 |---|---|---|
-| `time_queries.js` | 对 Q5、Q6、Q7、Q9、Q10、Q11 跑 `EXPLAIN (ANALYZE, BUFFERS)`，每个跑 N 次（默认 3 次），保存执行计划、CSV 和 Markdown 汇总 | 否，只读 |
-| `queries_snapshot.js` | `routes.js` 里这些 SQL 的备份。正常情况下脚本会从你本地的 `server/routes.js` 实时提取，保证和网站用的 SQL 完全一致 | — |
-| `list_indexes.sql` | 列出现有索引、空间列类型、表大小和统计信息更新时间 | 否，只读 |
-| `optimize.sql` | 建议新建的索引（GiST 和 B-tree，全部以 `perf_` 开头）加 `ANALYZE` | **是**，需要同意 |
-| `rollback.sql` | 删除 `optimize.sql` 建的 `perf_*` 索引和两个物化视图（网站会自动退回原来的 SQL） | **是** |
-| `drop_existing_for_baseline.sql` | **模板**，全部是注释。只有在现有索引已经让查询很快、需要临时去掉它们才能测出真实 baseline 时才用 | **是**（填写后） |
-| `materialized_views.sql` | 为 Q7、Q9 建两个物化视图 `mv_property_violation_stats`、`mv_route_high_violation_stats`（含索引） | **是** |
-| `refresh_materialized_views.sql` | 重新导入任何数据后刷新这两个物化视图（`CONCURRENTLY`，刷新期间网站照常可用） | **是** |
-| `run_sql.js` | 电脑上没有 `psql` 时，用它执行上面这些 `.sql` 文件；只接受这几个文件 | 视文件而定 |
-| `make_report.py` | 读取 before 和 after 两次结果，生成 `report.md`、`report.csv` 和 `chart.png` | 否 |
+| `time_queries.js` | Runs `EXPLAIN (ANALYZE, BUFFERS)` on Q5, Q6, Q7, Q9, Q10, and Q11, N times each (default 3), and writes the plans, a CSV, and a Markdown summary | No, read-only |
+| `queries_snapshot.js` | A snapshot of those SQL strings from `routes.js`. The timing script normally extracts SQL from your local `server/routes.js` so the measured queries match the website | — |
+| `list_indexes.sql` | Lists existing indexes, spatial column types, table sizes, and when statistics were last updated | No, read-only |
+| `optimize.sql` | Suggested new indexes (GiST and B-tree, all named `perf_*`) plus `ANALYZE` | **Yes**, needs approval |
+| `rollback.sql` | Drops the `perf_*` indexes created by `optimize.sql` and the two materialized views (the website then falls back to the original SQL) | **Yes** |
+| `drop_existing_for_baseline.sql` | A **template**, entirely commented out. Use it only if existing indexes already make the queries fast and you need to drop them temporarily to measure a true baseline | **Yes** (after you fill it in) |
+| `materialized_views.sql` | Creates the two materialized views used by Q7 and Q9, `mv_property_violation_stats` and `mv_route_high_violation_stats`, with their indexes | **Yes** |
+| `refresh_materialized_views.sql` | Refreshes those two views after any data re-import (`CONCURRENTLY`, so the website stays available during the refresh) | **Yes** |
+| `run_sql.js` | Runs the `.sql` files above when `psql` is not installed; it accepts only those files | Depends on the file |
+| `make_report.py` | Reads a before run and an after run and writes `report.md`, `report.csv`, and `chart.png` | No |
 
-## 测试的查询和参数
+## Queries and parameters
 
-参数和前端实际发出的请求一致：
+The parameters match the requests the frontend actually sends:
 
-| Case | 路由 | 网站功能 | 参数 | 为什么选它 |
+| Case | Route | Website feature | Parameters | Why this case |
 |---|---|---|---|---|
-| Q5_resolution_time | `/resolution_time/:opa` | 房产报告 → Violations → "How fast problems were resolved" | `033185300` | 网站示例房 912 S 58TH ST，前端会补齐成 9 位 |
-| Q6_nearby_incidents_1km | `/nearby_incidents/:parcel` | 房产报告 → "Crime nearby"（默认 1 km） | `033185300`, 1000 | 默认半径 |
-| Q6_nearby_incidents_2km | 同上 | 同上（点 2 km 按钮） | `033185300`, 2000 | UI 里最大的半径 |
-| Q7_high_violation_properties | `/high_violation_properties` | Violations 页 → "Properties with many violations close to transit" | 无 | 全市扫描；网站上约 20 秒 |
-| Q9_high_violation_routes | `/high_violation_routes` | Transit 页 → "Routes that pass the most problem properties" | 无 | 全市扫描；网站上约 20 秒 |
-| Q10_open_violations | `/open_violations?address=` | Violations 页 → "Open violations at an address" | `5400 LINDBERGH BLVD` | 有 68 条 open violations，结果不为空 |
-| Q11_compare_properties | `/compare_properties` | Compare 页 | `886760975`, `033185300` | README 里的示例组合 |
+| Q5_resolution_time | `/resolution_time/:opa` | Property report → Violations → "How fast problems were resolved" | `033185300` | Site example home 912 S 58TH ST; the client pads the parcel number to 9 digits |
+| Q6_nearby_incidents_1km | `/nearby_incidents/:parcel` | Property report → "Crime nearby" (default 1 km) | `033185300`, 1000 | Default radius |
+| Q6_nearby_incidents_2km | same | same (2 km button) | `033185300`, 2000 | Largest radius offered in the UI |
+| Q7_high_violation_properties | `/high_violation_properties` | Violations page → "Properties with many violations close to transit" | none | Citywide scan; about 20 s on the website before optimization |
+| Q9_high_violation_routes | `/high_violation_routes` | Transit page → "Routes that pass the most problem properties" | none | Citywide scan; about 20 s on the website before optimization |
+| Q10_open_violations | `/open_violations?address=` | Violations page → "Open violations at an address" | `5400 LINDBERGH BLVD` | Address with 68 open violations, so the result is not empty |
+| Q11_compare_properties | `/compare_properties` | Compare page | `886760975`, `033185300` | Example pair from the site README |
 
-网站后端会把 Q7 和 Q9 的结果缓存 10 分钟，但这个脚本直接连数据库，**不经过网站缓存**，测到的就是 SQL 本身的时间。
+The website caches Q7 and Q9 results in memory for 10 minutes, but this script talks to the database directly and **does not use that cache**, so the measured times are for the SQL itself.
 
-## 结果（Dec 2 2026，已执行）
+## Results (Dec 2 2026, already run)
 
-全部在补零后的数据上测，每个查询 5 次，取 `EXPLAIN ANALYZE` Execution Time 的中位数。
+All timings were taken on the data after the leading-zero parcel fix. Each query was run 5 times; the number is the median `EXPLAIN ANALYZE` Execution Time.
 
-| Query | 网站功能 | before_v2 | 只加索引（after_indexes） | after（索引 + 改写 / 物化视图） | 加速 |
+| Query | Website feature | before_v2 | Indexes only (`after_indexes`) | after (indexes + rewrite / materialized views) | Speedup |
 |---|---|---|---|---|---|
-| Q5 | 房产报告 → 处理速度 | 0.84 s | 1.07 s | 0.37 s | 2.3× |
-| Q6 1 km | 房产报告 → 周边犯罪 | 0.15 s | 0.01 s | 0.01 s | 17× |
-| Q6 2 km | 同上（2 km） | 0.15 s | 0.04 s | 0.03 s | 4.5× |
-| Q7 | Violations 页 → 高违规且近交通的房产 | **20.31 s** | 15.97 s | 0.23 s | 87× |
-| Q9 | Transit 页 → 经过最多问题房产的线路 | **23.52 s** | 23.57 s | 0.0002 s | > 1000× |
-| Q10 | 某地址的未结违规 | 0.50 s | 0.0008 s | 0.0002 s | > 1000× |
-| Q11 | Compare 页 | 1.06 s | 0.50 s | 0.56 s | 1.9× |
+| Q5 | Property report → resolution time | 0.84 s | 1.07 s | 0.37 s | 2.3× |
+| Q6 1 km | Property report → crime nearby | 0.15 s | 0.01 s | 0.01 s | 17× |
+| Q6 2 km | same (2 km) | 0.15 s | 0.04 s | 0.03 s | 4.5× |
+| Q7 | Violations page → high-violation properties near transit | **20.31 s** | 15.97 s | 0.23 s | 87× |
+| Q9 | Transit page → routes that pass the most problem properties | **23.52 s** | 23.57 s | 0.0002 s | > 1000× |
+| Q10 | Open violations at an address | 0.50 s | 0.0008 s | 0.0002 s | > 1000× |
+| Q11 | Compare page | 1.06 s | 0.50 s | 0.56 s | 1.9× |
 
-目录：`results/before_v2/`、`results/after_indexes/`、`results/after/`，对比报告和柱状图在
-`results/report_before_v2_vs_after/`（`make_report.py --before before_v2 --after after` 生成）。
+Directories: `results/before_v2/`, `results/after_indexes/`, `results/after/`. The comparison report and chart are in `results/report_before_v2_vs_after/` (generated with `make_report.py --before before_v2 --after after`).
 
-做了什么：
+What was done:
 
-1. `optimize.sql`：`perf_incidents_geog_gist`（GiST）、`perf_violations_opa_status`、`perf_properties_address_upper`、
-   `perf_violations_resolved_cover`、`perf_properties_zip_value`，以及 `pg_trgm` + `perf_properties_address_trgm`
-   （地址自动补全的 `ILIKE '%…%'`），最后 `ANALYZE`。
-2. 只加索引后 Q7 仍要 16 s、Q9 仍要 23.6 s：时间花在 73 万条违规的聚合（work_mem 不够，溢出到磁盘）、
-   4.8 万次 PostGIS 半径查找和 140 万行的外部排序上，索引帮不上。
-3. 所以 Q7、Q9 改为读物化视图（`materialized_views.sql`）：先按 `opa_account_num` 预聚合违规再 join，
-   用 `LATERAL` 逐个房产查 500 m 内站点（避免 140 万行排序）。结果和原 SQL 完全一致（Q7 按 `parcel_number`
-   打破并列，顺序也一致；Q9 138 行逐行一致）。建视图约 55 s。服务器在视图不存在时自动退回原 SQL，10 分钟缓存保留。
-4. Q5 改写：本房产的违规走 `opa_account_num` 索引；全市平均只算这个房产有的类别（走覆盖索引的 index-only scan），
-   结果逐行一致。
+1. `optimize.sql`: `perf_incidents_geog_gist` (GiST), `perf_violations_opa_status`, `perf_properties_address_upper` (expression index on `UPPER(TRIM(address_normalized))`), `perf_violations_resolved_cover`, `perf_properties_zip_value`, and `pg_trgm` plus `perf_properties_address_trgm` (for address autocomplete `ILIKE '%…%'`), then `ANALYZE`.
+2. Indexes alone were not enough for Q7 (still 16 s) or Q9 (still 23.6 s). The time was spent aggregating 730,000 violations (work_mem overflowed to disk), running about 48,000 PostGIS radius lookups, and externally sorting 1.4 million rows. Indexes do not fix that.
+3. So Q7 and Q9 now read materialized views (`materialized_views.sql`): violations are pre-aggregated by `opa_account_num` before the join, and a `LATERAL` lookup finds stops within 500 m for each property (avoiding the 1.4 million-row sort). The results match the original SQL (Q7 also ties on `parcel_number`, so the order matches; Q9 matches all 138 rows). Building the views takes about 55 s. If a view is missing, the server falls back to the original SQL. The 10-minute application cache is unchanged.
+4. Q5 was rewritten: this property's violations use the `opa_account_num` index, and the citywide average is computed only for the categories this property has (an index-only scan of the covering index). The result matches the original row for row.
 
-**重新导入数据后**一定要运行：
+**After any data re-import**, always run:
 
 ```bash
 node perf/run_sql.js perf/refresh_materialized_views.sql --confirm
 ```
 
-## 准备（只需一次）
+## One-time setup
 
-在 Mac 终端执行：
+From the repository root:
 
 ```bash
-cd /Users/dingdingjiang/Desktop/Philly_Home_Check
-git pull                                   # 确认 routes.js 是最新的
-ls philly-homecheck-site/server/config.json   # 必须存在，就是本地跑后端用的那个文件
-(cd philly-homecheck-site/server && npm install)   # 脚本用后端已经装好的 pg
-node perf/time_queries.js --dry-run        # 只打印 SQL 和参数，不连数据库，用来检查
+cd /path/to/Philly_Home_Check
+# confirm routes.js is up to date (git pull if you work from a clone)
+ls philly-homecheck-site/server/config.json   # must exist; same file used to run the API locally
+(cd philly-homecheck-site/server && npm install)   # the scripts reuse the server's `pg` package
+node perf/time_queries.js --dry-run        # prints SQL and parameters; does not connect
 ```
 
-- 如果 dry-run 每个查询后面显示 `[routes.js (= snapshot)]`，说明用的是本地 `routes.js` 里的 SQL，并且和备份一致。
-- 如果显示 `CHANGED since snapshot`，说明队友改过 SQL。这不影响运行，脚本测的就是改过之后的版本。
-- 连接超时（`ETIMEDOUT`）时，要把你当前的 IP 加进 RDS 安全组，和本地跑后端一样，见 `philly-homecheck-site/README.md` 第 3 步。
+- If dry-run prints `[routes.js (= snapshot)]` after each query, the script is using the SQL from your local `routes.js`, and it matches the snapshot.
+- If it prints `CHANGED since snapshot`, a teammate changed the SQL. That does not stop the run; the script measures the current version.
+- On a connection timeout (`ETIMEDOUT`), add your current IP to the RDS security group, the same way you do when running the API locally. See step 3 of `philly-homecheck-site/README.md`.
 
-## 步骤
+## Steps
 
-### 1）查看现有索引（只读）
+### 1) Inspect existing indexes (read-only)
 
 ```bash
 node perf/run_sql.js perf/list_indexes.sql
-# 或者用 psql：psql "host=<RDS host> port=5432 dbname=philly_homecheck user=<user> sslmode=require" -f perf/list_indexes.sql
+# or with psql: psql "host=<RDS host> port=5432 dbname=philly_homecheck user=<user> sslmode=require" -f perf/list_indexes.sql
 ```
 
-记下这几项：
+Note these items:
 
-- `septa_stops.geog` 和 `incidents.geog` 有没有 GiST 索引。
-- `violations.opa_account_num` 有没有索引。
-- `properties.parcel_number` 是不是主键。
-- `gis_point` 是 geometry 还是 geography。
+- Whether `septa_stops.geog` and `incidents.geog` already have a GiST index.
+- Whether `violations.opa_account_num` is indexed.
+- Whether `properties.parcel_number` is the primary key.
+- Whether `gis_point` is geometry or geography.
 
-然后对照 `optimize.sql` 的注释，**删掉已经存在的那几条 CREATE INDEX**，避免重复建索引。
+Then, following the comments in `optimize.sql`, **delete any `CREATE INDEX` statements for indexes that already exist**, so you do not build them twice.
 
-### 2）跑 before
+### 2) Run the before timings
 
 ```bash
 node perf/time_queries.js --label before
-# 只跑某几个：--only Q7,Q9；多跑几次：--runs 5；同时测不带 EXPLAIN 的真实取数时间：--plain
+# a subset: --only Q7,Q9; more runs: --runs 5; also time a plain fetch without EXPLAIN: --plain
 ```
 
-结果保存在 `perf/results/before/`：
+Results are written to `perf/results/before/`:
 
-- `summary.md`：汇总表。
+- `summary.md`: summary table.
 - `summary.csv`
-- `Q7_high_violation_properties.txt` 等：每次运行的完整执行计划。
-- `indexes.txt`：测试当时存在的索引，作为证据。
+- `Q7_high_violation_properties.txt` and the other plan files: the full plan from each run.
+- `indexes.txt`: the indexes that existed during the run, as evidence.
 - `meta.json`
 
-`summary.md` 里有一列 **"> 15 s"**。按网站上的经验，Q7 和 Q9 大约 20 秒，应该会显示 yes。
+`summary.md` has a **"> 15 s"** column. From the website, Q7 and Q9 took about 20 seconds, so they should show yes.
 
-> **如果没有任何查询超过 15 秒**，通常是因为现有索引已经让查询很快了。这时要得到真实的"优化前" baseline，需要临时删掉这些索引：
+> **If no query exceeds 15 seconds**, existing indexes are usually already making the queries fast. To measure a true "before optimization" baseline you would need to drop those indexes temporarily:
 >
-> 1. 根据第 1 步的输出填写 `drop_existing_for_baseline.sql`。
-> 2. 执行 PART 1（删除）。
-> 3. 重新跑 `--label before`。
-> 4. 马上执行 PART 2（恢复）。
+> 1. Fill in `drop_existing_for_baseline.sql` from the output of step 1.
+> 2. Run PART 1 (drop).
+> 3. Re-run `--label before`.
+> 4. Immediately run PART 2 (restore).
 >
-> 不要删主键或唯一约束对应的索引。删除期间网站会变慢，所以要尽快恢复。这一步同样需要全组同意。
+> Do not drop indexes that belong to a primary key or unique constraint. The website will be slower while the indexes are gone, so restore them promptly. This step also needs the team's approval.
 
-### 3）执行 optimize.sql（需要同意）
+The numbers in the report already use `results/before_v2/` (see "Notes and limits" below). You only need to re-run a before timing if you are measuring a new baseline.
+
+### 3) Run `optimize.sql` (needs approval)
 
 ```bash
-node perf/run_sql.js perf/optimize.sql --dry-run    # 先看会执行哪些语句
-node perf/run_sql.js perf/optimize.sql --confirm    # 确认后执行（或者 psql -f perf/optimize.sql）
+node perf/run_sql.js perf/optimize.sql --dry-run    # print the statements first
+node perf/run_sql.js perf/optimize.sql --confirm    # run them after approval (or psql -f perf/optimize.sql)
 ```
 
-每条语句都会打印执行时间。建索引期间会阻塞写入，但网站本身只读，所以不受影响。
+Each statement prints how long it took. Building an index blocks writes on that table, but the website is read-only, so it is not affected.
 
-### 4）跑 after
+To create the materialized views used by Q7 and Q9 (also needs approval):
+
+```bash
+node perf/run_sql.js perf/materialized_views.sql --confirm
+```
+
+### 4) Run the after timings
 
 ```bash
 node perf/time_queries.js --label after
 ```
 
-### 5）生成对比报告
+### 5) Generate the comparison report
 
 ```bash
-/opt/miniconda3/bin/pip install matplotlib          # 只需一次；不装的话会改为输出 chart.svg
-/opt/miniconda3/bin/python perf/make_report.py      # 默认比较 results/before 和 results/after
-# 自定义：--before before --after after --out perf/results/report
+pip install matplotlib          # once; without it the script writes chart.svg instead
+python3 perf/make_report.py      # compares results/before and results/after by default
+# custom labels: python3 perf/make_report.py --before before_v2 --after after --out perf/results/report
 ```
 
-输出在 `perf/results/report_before_vs_after/`：
+Output goes to `perf/results/report_before_vs_after/` (or the `--out` directory):
 
-- `report.md`：表格列出 before、after、加速倍数、降低百分比，以及优化前是否超过 15 秒。
+- `report.md`: a table of before, after, speedup, percent reduction, and whether the query exceeded 15 seconds before optimization.
 - `report.csv`
-- `chart.png`：柱状图，图上画了 15 秒的参考线。
+- `chart.png`: a bar chart with a 15-second reference line.
 
-### 想恢复原状
+### To undo the optimizations
 
 ```bash
 node perf/run_sql.js perf/rollback.sql --confirm
 ```
 
-## final report 截图建议
+## Screenshot suggestions for the final report
 
-1. **终端截图**：截 `node perf/time_queries.js --label before` 跑完后打印的汇总表。截图里要能看到 `Execution time` 和 `> 15 s` 两列，以及命令本身。
-2. **执行计划截图**：用 VS Code 打开 `perf/results/before/Q7_high_violation_properties.txt`。截 `run 1` 那一段的最后几行（`Planning Time`、`Execution Time: …… ms`），再截一段能看到 Seq Scan 或 Hash Join 的地方，用来说明慢在哪里。Q9 同样截一张。
-3. **after 对照**：截 after 目录下同一个文件的 `Execution Time`，最好能看到 `Index Scan using perf_...`，证明用上了新索引。
-4. **对比图**：把 `chart.png` 直接插入报告；`report.md` 里的表格可以复制进 Word 或 Google Docs。
-5. **功能对应**：报告里放一张 "Query → 页面 → 用户操作" 表，可以直接用 API spec 第 1.4 节。另外可以截网站 Violations 页和 Transit 页首次加载时显示 "takes about 20 seconds" 的提示。
-6. 截图里**不要露出** `config.json`、终端里的 RDS 用户名和密码，也不要露出 AWS 控制台。脚本只会打印数据库名和主机名。
+1. **Terminal screenshot:** capture the summary table printed when `node perf/time_queries.js --label before` finishes. The image should show the `Execution time` and `> 15 s` columns, and the command itself.
+2. **Plan screenshot:** open `perf/results/before/Q7_high_violation_properties.txt` (or `results/before_v2/` for the numbers used in the report). Capture the last lines of `run 1` (`Planning Time`, `Execution Time: …… ms`) and a stretch that shows a Seq Scan or Hash Join, to explain where the time went. Take the same screenshot for Q9.
+3. **After comparison:** capture `Execution Time` from the matching file under the after directory. If you can see `Index Scan using perf_...`, that shows the new index was used. For Q7 and Q9, the after plans should read the materialized views.
+4. **Chart:** insert `chart.png` into the report; the table in `report.md` can be copied into Word or Google Docs.
+5. **Feature mapping:** include a "Query → page → user action" table (the API routes table in `philly-homecheck-site/README.md` can be reused). You can also screenshot the "takes about 20 seconds" notice on the Violations and Transit pages when the materialized views are not present.
+6. **Do not show** `config.json`, an RDS username or password in the terminal, or the AWS console. The scripts only print the database name and host.
 
-## 说明和局限
+## Notes and limits
 
-- `EXPLAIN ANALYZE` 的 `Execution Time` 是服务器端的执行时间，不包括把结果传回客户端的时间。`--plain` 会额外测"实际执行并取回所有行"的时间，更接近网站实际体验。
-- 第一次运行时缓存还是冷的，通常最慢，所以汇总表同时列了 `1st run`、`min` 和 `median`。报告里建议用 median，并说明一共运行了 N 次。
-- Q7 和 Q9 的主要开销是对 73 万条违章做全表聚合，单靠索引不一定能降到很低。`optimize.sql` 末尾的 Option B（物化视图）效果更大，但要改 `routes.js`，所以只作为注释保留，供讨论。
-- 前导零问题已在 Nov 18 修复（55,396 个 parcel 补成 9 位）。`results/before/` 是修复前测的（Q7 20.38 s、Q9 22.92 s），`results/before_v2/` 是修复后在同一份数据上重测的 baseline，报告请用 before_v2 和 after 对比。
-- `queries_snapshot.js` 保存的是**优化前**的 SQL，所以现在 dry-run 对 Q5、Q7、Q9 会显示 `CHANGED since snapshot`，这是预期的。
-- `results/` 里没有敏感信息，可以提交到 git，作为报告附件；不想提交也可以加进 `.gitignore`。
+- `EXPLAIN ANALYZE` `Execution Time` is the server-side execution time and does not include sending the result back to the client. `--plain` also times "run the query and fetch every row," which is closer to what the website feels like.
+- The first run is usually the slowest because caches are cold, so the summary table reports `1st run`, `min`, and `median`. Use the median in the report and say how many runs you took.
+- Q7 and Q9 spend most of their time aggregating about 730,000 violations; indexes alone cannot bring that down very far. That is why they now read the materialized views created by `materialized_views.sql`. `optimize.sql` still contains a commented Option B with a different, unused view name; ignore it. The views the app uses are `mv_property_violation_stats` and `mv_route_high_violation_stats`.
+- The leading-zero parcel issue was fixed on Nov 18 (55,396 parcels padded to 9 digits). `results/before/` was measured before that fix (Q7 20.38 s, Q9 22.92 s). `results/before_v2/` is the baseline retaken on the same data after the fix; use before_v2 vs after in the report.
+- `queries_snapshot.js` stores the **pre-optimization** SQL, so a dry-run of Q5, Q7, and Q9 currently prints `CHANGED since snapshot`. That is expected.
+- `results/` contains no secrets and may be committed as report evidence; add it to `.gitignore` if you prefer not to.

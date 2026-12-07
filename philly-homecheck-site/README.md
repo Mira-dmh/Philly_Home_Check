@@ -10,6 +10,9 @@ and `client-redesign/` (a second design with a different layout, port 3001). See
 server/
   .gitignore            also ignores config.json (credentials)
   config.json           RDS credentials + server host/port (NOT committed, create it as shown below)
+  config.example.json   template for config.json with a placeholder password (committed)
+  sql/schema.sql        CREATE TABLE / extensions / base indexes (matches the deployed database)
+  sql/load_data.sql     psql \copy script that loads the cleaned CSVs
   config.js             reads config.json, or environment variables on a deployed server (see Deployment)
   package.json / package-lock.json
   routes.js             route handlers: the 11 SQL queries (Q1–Q11) + 3 auxiliary search routes, all values passed as $1..$n placeholders
@@ -18,6 +21,8 @@ server/
   schema.js             Drizzle description of the tables (no geography columns)
   orm_routes.js         Route 11: /orm/properties, Q2 written with Drizzle
   __tests__/tests.js    Jest + supertest tests (live database)
+  __tests__/error-handling.test.js  500/404 responses and Q7/Q9 materialized-view fallback
+  __tests__/property-attributes.test.js  property columns, geography, and missing values
   __tests__/compare-sql.test.js  offline test: Q11 in routes.js == queries/q11_compare_properties.sql, parameterized
   __tests__/results.json expected results used by the tests
 client/
@@ -25,11 +30,11 @@ client/
   public/favicon.ico
   src/
     App.jsx, index.jsx, config.json (API host/port), styles.css (Philly HomeCheck design)
-    components/  LazyTable.jsx, NavBar.jsx, PropertyCard.jsx,
+    components/  LazyTable.jsx, NavBar.jsx, PropertyCard.jsx, PropertyMap.jsx, SourceLink.jsx,
                  AddressSearch.jsx (address autocomplete), StopSearch.jsx (SEPTA stop autocomplete), DataCoverage.jsx (footer)
     pages/       HomePage.jsx, PropertiesPage.jsx, PropertyInfoPage.jsx, SafetyPage.jsx, ViolationsPage.jsx, TransitPage.jsx,
                  ComparePage.jsx (compare two homes, /compare)
-    helpers/     formatter.js, api.js (base URL of the API: VITE_API_URL when deployed, config.json locally)
+    helpers/     formatter.js, api.js (API base URL: VITE_API_URL when deployed, config.json locally), sources.js
 client-redesign/        second design of the same pages (same files as client/, plus the ones below)
   src/
     styles.css          dark canvas with color tiles, navigation rail, tabbed property report
@@ -47,8 +52,16 @@ Node.js **20.19+ or 22.12+** (Vite 8 requires it; developed on Node 26). Check w
 
 ### 2. Create `server/config.json`
 
-This file holds the RDS credentials and is gitignored, so it is **not** in the repo. Create it yourself
-(get the password from a teammate privately; never commit it or paste it in a public place):
+This file holds the RDS credentials and is gitignored, so it is **not** in the repo. Copy the template
+and put the real password in (get it from a teammate privately; never commit it or paste it in a public place):
+
+```bash
+cd philly-homecheck-site/server
+cp config.example.json config.json
+# edit config.json: replace the rds_password placeholder
+```
+
+The file should look like this:
 
 ```json
 {
@@ -62,8 +75,11 @@ This file holds the RDS credentials and is gitignored, so it is **not** in the r
 }
 ```
 
-`client/src/config.json` (where the React app looks for the API) is committed and already points to
-`localhost:8080`. Only change it if you change `server_port` above.
+`client/src/config.json` and `client-redesign/src/config.json` (where the two React apps look for the API) are
+**committed** and already point to `localhost:8080`. They contain only a host and a port, no secrets, and the
+apps import them, so keep both files in any zip or copy of the project. Only change them if you change
+`server_port` above. Only `server/config.json` (the database password) is git-ignored and must never be committed
+or zipped; `server/config.example.json` is a template with a placeholder password.
 
 ### 3. Make sure your network can reach the database
 
@@ -105,9 +121,13 @@ npm start
 
 ### 5. Run the tests (optional)
 
+The suite has 33 tests. Most use Jest + supertest against the live database, so stop the running
+server first. `compare-sql.test.js` is offline and checks that Q11 in `routes.js` matches
+`queries/q11_compare_properties.sql`.
+
 ```bash
 cd philly-homecheck-site/server
-npm test        # stop the running server first; tests hit the live database
+npm test
 ```
 
 ### Troubleshooting
@@ -125,9 +145,9 @@ npm test        # stop the running server first; tests hit the live database
 
 ## Deployment
 
-The repo is set up to run as two services: the Express API and the static React build. `render.yaml`
-at the repo root describes both for [Render](https://render.com), but any host works as long as the
-settings below are provided.
+The repo is set up to run as three services: the Express API and two static React builds (the original
+design and the second design). `render.yaml` at the repo root describes all three for
+[Render](https://render.com), but any host works as long as the settings below are provided.
 
 | Service | Folder | Build | Start / publish | Settings |
 |---------|--------|-------|-----------------|----------|

@@ -7,3 +7,6 @@ data/raw/*.csv
 data/processed/*.csv
 data/original/*.csv
 data/cleaned/*.csv
+
+# Output of data_processing/ (reproducible from data/original).
+data/final_cleaned/

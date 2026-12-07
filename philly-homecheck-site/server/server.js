@@ -1,3 +1,9 @@
+// Philly HomeCheck API server (Express).
+//
+// Maps every GET route to its handler in routes.js (Q1-Q11, auxiliary search routes A1-A3) and orm_routes.js
+// (/orm/properties, Q2 written with Drizzle). All routes are read-only. Run locally with `npm start`
+// (needs config.json, see config.js); on Render the same file is started with `node server.js`.
+// Exported without listening when required by the Jest tests.
 const express = require('express');
 const cors = require('cors');
 const config = require('./config');

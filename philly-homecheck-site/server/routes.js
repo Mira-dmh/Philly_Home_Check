@@ -118,8 +118,16 @@ const getPropertyProjection = async () => {
   return propertyProjection;
 };
 
-// Route 1 (Q1): GET /property/:parcel_number
-// Basic information about one property by its OPA parcel number
+/*****************************************************************************
+ * Route 1 (Q1) - one property
+ * Endpoint:   GET /property/:parcel_number   (server.js pads 8-digit values to 9 digits first)
+ * Params:     parcel_number: 9-digit OPA parcel number (route parameter)
+ * Answers:    All stored attributes of one property (address, ZIP, value, rooms, year built, location).
+ * Tables:     properties (primary-key lookup). The column list is read from the catalog once, and the
+ *             geography column gis_point is returned as GeoJSON.
+ * Returns:    200 object | 404 if the parcel does not exist | 500 on a database error
+ * Speed:      Primary-key index lookup.
+ ****************************************************************************/
 const property = async function(req, res) {
   try {
     const data = await connection.query(`
@@ -136,8 +144,16 @@ const property = async function(req, res) {
   }
 }
 
-// Route 2 (Q2): GET /properties?zip_code=19104&min_value=150000&max_value=700000[&page=1&page_size=10]
-// Residential properties in a ZIP code within a market value range, most expensive first
+/*****************************************************************************
+ * Route 2 (Q2) - homes in a ZIP code within a value range
+ * Endpoint:   GET /properties?zip_code=19104&min_value=150000&max_value=700000[&page=1&page_size=10]
+ * Params:     zip_code (default 19104), min_value / max_value (defaults 150000 / 700000, must be numbers),
+ *             optional page (1-indexed) and page_size (default 10); without page all rows are returned
+ * Answers:    Properties in one ZIP code whose assessed market value is in the range, most expensive first.
+ * Tables:     properties
+ * Speed:      Composite index perf_properties_zip_value (zip_code, market_value DESC) serves filter and sort.
+ * Returns:    200 array | 400 if the values are not numbers | 500
+ ****************************************************************************/
 const properties = async function(req, res) {
   const zipCode = req.query.zip_code ?? '19104';
   const minValue = req.query.min_value ?? 150000;
@@ -161,8 +177,14 @@ const properties = async function(req, res) {
   }
 }
 
-// Route 3 (Q3): GET /property_violations/:opa_account_num
-// Number of violations in each category for one property, most frequent first
+/*****************************************************************************
+ * Route 3 (Q3) - violations of one property by category
+ * Endpoint:   GET /property_violations/:opa_account_num
+ * Params:     opa_account_num: 9-digit OPA account number (equals properties.parcel_number)
+ * Answers:    How many L&I code violations the property has in each category, most frequent first.
+ * Tables:     violations (filtered on opa_account_num, no join)
+ * Speed:      Index perf_violations_opa_status (opa_account_num, violationstatus).
+ ****************************************************************************/
 const property_violations = async function(req, res) {
   try {
     const data = await connection.query(`
@@ -181,8 +203,14 @@ const property_violations = async function(req, res) {
   }
 }
 
-// Route 4 (Q4): GET /incident_categories[?start_date=2026-01-01]
-// Number of incidents per offense category per year, starting from start_date
+/*****************************************************************************
+ * Route 4 (Q4) - crime incidents per offense category and year
+ * Endpoint:   GET /incident_categories[?start_date=2026-01-01]
+ * Params:     start_date: YYYY-MM-DD (default 2026-01-01), validated with a regular expression
+ * Answers:    Citywide number of incidents per offense category per year since start_date (Safety page).
+ * Tables:     incidents (aggregate with GROUP BY year, category)
+ * Returns:    200 array | 400 for a bad date | 500
+ ****************************************************************************/
 const incident_categories = async function(req, res) {
   const startDate = req.query.start_date ?? '2026-01-01';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
@@ -204,11 +232,17 @@ const incident_categories = async function(req, res) {
   }
 }
 
-// Route 5 (Q5, complex): GET /resolution_time/:opa_account_num
-// Property-level average resolution time per category compared with the citywide average.
-// The property's own violations are read through the opa_account_num index, and the citywide average
-// is computed only for the categories this property has (index-only scan on perf_violations_resolved_cover),
-// instead of materializing every resolved violation in a CTE first. Same result, ~2.5x faster.
+/*****************************************************************************
+ * Route 5 (Q5, complex) - resolution time versus the citywide average
+ * Endpoint:   GET /resolution_time/:opa_account_num
+ * Params:     opa_account_num: 9-digit OPA account number
+ * Answers:    For each violation category of this property: the average days from violation to resolution,
+ *             the citywide average for the same category, the difference and Above/Below/Equal.
+ * Tables:     violations only: CTE property_avg (this property) joined to CTE city_avg (all resolved violations).
+ * Optimized:  city_avg is computed only for the categories the property has, and can use the partial
+ *             covering index perf_violations_resolved_cover (index-only scan). Before the rewrite the average
+ *             for every category was materialized first: 0.84 s -> 0.37 s.
+ ****************************************************************************/
 const resolution_time = async function(req, res) {
   try {
     const data = await connection.query(`
@@ -270,8 +304,16 @@ const resolution_time = async function(req, res) {
   }
 }
 
-// Route 6 (Q6, complex): GET /nearby_incidents/:parcel_number[?radius_meters=1000]
-// Incidents within 1 km (default) of a property, counted and ranked by offense category
+/*****************************************************************************
+ * Route 6 (Q6, complex) - crime near a property
+ * Endpoint:   GET /nearby_incidents/:parcel_number[?radius_meters=1000]
+ * Params:     parcel_number; radius_meters in metres, > 0 and <= 5000 (default 1000)
+ * Answers:    Incidents within the radius of the property, counted per offense category with the average
+ *             distance, ranked with DENSE_RANK (most frequent category = rank 1).
+ * Tables:     properties (the selected point) spatially joined to incidents with ST_DWithin on geography.
+ * Optimized:  GiST index perf_incidents_geog_gist on incidents.geog: 0.15 s -> 0.01 s (1 km).
+ * Returns:    200 array (empty if the property has no coordinates) | 400 | 500
+ ****************************************************************************/
 const nearby_incidents = async function(req, res) {
   const radius = req.query.radius_meters ?? 1000;
   if (!isNumber(radius) || Number(radius) <= 0 || Number(radius) > 5000) {
@@ -368,10 +410,18 @@ const Q7_LEGACY_SQL = `
           nearest_stop_meters,
           parcel_number`;
 
-// Route 7 (Q7, complex): GET /high_violation_properties[?page=1&page_size=10]
-// Properties with above-average violation counts that have a SEPTA stop within 500 m.
-// Reads mv_property_violation_stats (per-property violation count, stops within 500 m and nearest
-// stop, precomputed by perf/materialized_views.sql). parcel_number breaks ties so the order is stable.
+/*****************************************************************************
+ * Route 7 (Q7, complex) - properties with many violations close to transit
+ * Endpoint:   GET /high_violation_properties[?page=1&page_size=10]
+ * Params:     optional page / page_size, applied to the cached result in memory (pageRows)
+ * Answers:    Properties whose violation count is above the citywide average per violating property and that
+ *             have at least one SEPTA stop within 500 m, with stop count and nearest-stop distance.
+ * Tables:     mv_property_violation_stats (materialized view built from properties, violations and
+ *             septa_stops by perf/materialized_views.sql). Q7_LEGACY_SQL is the original query on the base tables.
+ * Optimized:  Materialized view + 10-minute in-memory cache: 20.31 s -> 0.23 s. If the view is missing
+ *             (error 42P01) queryWithFallback runs the legacy SQL (~20 s) so the route keeps working.
+ *             parcel_number is the last ORDER BY key so pagination order is stable.
+ ****************************************************************************/
 const high_violation_properties = async function(req, res) {
   const sql = `
       SELECT
@@ -399,8 +449,13 @@ const high_violation_properties = async function(req, res) {
   }
 }
 
-// Route 8 (Q8): GET /stop_routes/:stop_id
-// All SEPTA routes serving one stop
+/*****************************************************************************
+ * Route 8 (Q8) - routes serving one SEPTA stop
+ * Endpoint:   GET /stop_routes/:stop_id
+ * Params:     stop_id: GTFS stop ID such as bus_10 (chosen from the /search_stops autocomplete)
+ * Answers:    Every SEPTA route (short name, long name, route type) that stops at the stop.
+ * Tables:     septa_stops JOIN stop_routes JOIN septa_transit_routes
+ ****************************************************************************/
 const stop_routes = async function(req, res) {
   try {
     const data = await connection.query(`
@@ -481,10 +536,17 @@ const Q9_LEGACY_SQL = `
       FROM route_counts
       ORDER BY route_rank, route_id`;
 
-// Route 9 (Q9, complex): GET /high_violation_routes[?page=1&page_size=10]
-// SEPTA routes serving stops within 750 m of top-10% violation properties, ranked.
-// Reads mv_route_high_violation_stats (one row per route, precomputed by perf/materialized_views.sql);
-// only the DENSE_RANK runs per request.
+/*****************************************************************************
+ * Route 9 (Q9, complex) - routes that pass the most problem properties
+ * Endpoint:   GET /high_violation_routes[?page=1&page_size=10]
+ * Params:     optional page / page_size, applied to the cached result in memory
+ * Answers:    SEPTA routes ranked by how many top-10% violation properties (90th percentile of violation count)
+ *             have one of the route's stops within 750 m; ties are broken by the number of nearby stops.
+ * Tables:     mv_route_high_violation_stats (one row per route, derived from mv_property_violation_stats,
+ *             septa_stops, stop_routes and septa_transit_routes). Q9_LEGACY_SQL is the original query.
+ * Optimized:  Materialized view + cache: 23.52 s -> 0.0002 s. Only the DENSE_RANK window runs per request.
+ *             Falls back to the legacy SQL if the view is missing (error 42P01).
+ ****************************************************************************/
 const high_violation_routes = async function(req, res) {
   const sql = `
       SELECT
@@ -508,8 +570,18 @@ const high_violation_routes = async function(req, res) {
   }
 }
 
-// Route 10 (Q10, complex): GET /open_violations?address=912 S 58TH ST
-// Open violations at a property (looked up by address), grouped by category, with the oldest one's age
+/*****************************************************************************
+ * Route 10 (Q10, complex) - open violations at an address
+ * Endpoint:   GET /open_violations?address=912 S 58TH ST
+ * Params:     address (required, matched case-insensitively against properties.address_normalized)
+ * Answers:    Open violations at that address grouped by category: count, oldest violation date and its age
+ *             in days (computed in America/New_York).
+ * Tables:     properties (address lookup) JOIN violations (violationstatus = 'OPEN') through
+ *             violations.opa_account_num = properties.parcel_number.
+ * Optimized:  Expression index perf_properties_address_upper on UPPER(TRIM(address_normalized)) and index
+ *             perf_violations_opa_status: 0.50 s -> 0.0002 s.
+ * Returns:    200 array | 400 if address is missing | 500
+ ****************************************************************************/
 const open_violations = async function(req, res) {
   const address = req.query.address;
   if (!address || !address.trim()) {
@@ -572,10 +644,14 @@ const parseLimit = (limit) => {
   return Number(limit);
 };
 
-// Auxiliary route A1: GET /search_properties?address=58th st[&limit=10]
-// Address autocomplete. Case-insensitive "contains" match on address_normalized; addresses that
-// start with the search text are listed first. Condo buildings have many parcels with the same
-// address, so results are grouped by address + ZIP and parcel_count says how many parcels share it.
+/*****************************************************************************
+ * Auxiliary route A1 - address autocomplete
+ * Endpoint:   GET /search_properties?address=58th st[&limit=10]
+ * Params:     address (at least 2 characters, "contains" match, LIKE wildcards escaped); limit 1-25 (default 10)
+ * Answers:    Matching addresses, those that start with the text first. Condo units that share an address and ZIP
+ *             are grouped (parcel_count) and one parcel_number is returned.
+ * Tables:     properties; trigram GIN index perf_properties_address_trgm serves ILIKE '%text%'.
+ ****************************************************************************/
 const search_properties = async function(req, res) {
   const address = (req.query.address ?? '').trim();
   const limit = parseLimit(req.query.limit);
@@ -606,11 +682,14 @@ const search_properties = async function(req, res) {
   }
 }
 
-// Auxiliary route A2: GET /search_stops?name=30th st[&limit=10]
-// SEPTA stop autocomplete. Case-insensitive "contains" match on stop_name; names that start with
-// the search text are listed first. Only stops served by at least one route are returned (this skips
-// station entrances/elevators that have no routes). Each stop lists the routes that serve it, so stops
-// with the same name (e.g. the two directions of a street corner) can be told apart.
+/*****************************************************************************
+ * Auxiliary route A2 - SEPTA stop autocomplete
+ * Endpoint:   GET /search_stops?name=30th st[&limit=10]
+ * Params:     name (at least 2 characters, "contains" match); limit 1-25 (default 10)
+ * Answers:    Stops matching the name, with the routes that serve each one. Only stops served by at least one
+ *             route are returned (station entrances and elevators are skipped).
+ * Tables:     septa_stops JOIN stop_routes JOIN septa_transit_routes
+ ****************************************************************************/
 const search_stops = async function(req, res) {
   const name = (req.query.name ?? '').trim();
   const limit = parseLimit(req.query.limit);
@@ -645,9 +724,14 @@ const search_stops = async function(req, res) {
   }
 }
 
-// Auxiliary route A3: GET /nearby_stops/:parcel_number[?radius_meters=500&limit=10]
-// SEPTA stops within radius_meters (default 500, at most 2000) of one property, nearest first,
-// with the routes serving each stop. Used for "Transit stops near this home".
+/*****************************************************************************
+ * Auxiliary route A3 - SEPTA stops near a property
+ * Endpoint:   GET /nearby_stops/:parcel_number[?radius_meters=500&limit=10]
+ * Params:     parcel_number; radius_meters > 0 and <= 2000 (default 500); limit 1-25 (default 10)
+ * Answers:    Stops within the radius, nearest first, with their routes (used for "Transit stops near this home").
+ * Tables:     properties spatially joined (ST_DWithin) to septa_stops, LEFT JOIN stop_routes and septa_transit_routes.
+ *             GiST index septa_stops_geog_idx.
+ ****************************************************************************/
 const nearby_stops = async function(req, res) {
   const radius = req.query.radius_meters ?? 500;
   const limit = parseLimit(req.query.limit);
@@ -692,11 +776,20 @@ function normalizeParcel(value) {
   return /^\d{1,8}$/.test(s) ? s.padStart(9, '0') : s;
 }
 
-// Route 15 (Q11, complex): GET /compare_properties?parcel_a=886760975&parcel_b=033185300
-// Compares two properties side by side: basic facts, code-violation record (with the citywide
-// average resolution time), crime incidents within 1 km, and SEPTA stops within 500 m.
-// Returns two rows (side 'A' = parcel_a, side 'B' = parcel_b); each row also compares itself
-// with the other property. The raw SQL with comments is in queries/q11_compare_properties.sql.
+/*****************************************************************************
+ * Route 15 (Q11, complex) - compare two properties
+ * Endpoint:   GET /compare_properties?parcel_a=886760975&parcel_b=033185300
+ * Params:     parcel_a, parcel_b: both required and different (8-digit values are padded to 9 digits)
+ * Answers:    Two rows (side A and side B) with basic facts, violation record (total, open, average resolution
+ *             time vs the city), incidents within 1 km with the top offense, stops within 500 m and the nearest
+ *             stop. Each row also says More/Fewer/Same relative to the other property.
+ * Tables:     properties, violations (LEFT JOIN on the padded account number), incidents and septa_stops
+ *             (ST_DWithin), stop_routes (nearest stop must have a route). Seven CTEs, FILTER aggregates,
+ *             ARRAY_AGG(... ORDER BY ...)[1], a LATERAL nearest-neighbour search (<-> on the GiST index) and a
+ *             self-join of the combined rows. Commented copy: queries/q11_compare_properties.sql.
+ * Optimized:  Indexes perf_incidents_geog_gist and perf_violations_opa_status: 1.06 s -> 0.56 s.
+ * Returns:    200 two rows | 400 | 404 if one property is missing | 500
+ ****************************************************************************/
 const compare_properties = async function(req, res) {
   const parcelA = normalizeParcel(req.query.parcel_a);
   const parcelB = normalizeParcel(req.query.parcel_b);

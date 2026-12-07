@@ -1,6 +1,8 @@
-// Database and server settings.
-// Local development reads them from config.json (gitignored, see README). A deployed server has no
-// config.json, so every value can also be given as an environment variable, which takes priority.
+// Philly HomeCheck configuration loader.
+//
+// Order of precedence for every setting: environment variable (used on Render), then config.json (local
+// development; git-ignored because it holds the database password, create it from config.example.json),
+// then a built-in default for the server host and port. Never commit or zip config.json.
 let file = {};
 try {
   file = require('./config.json');
