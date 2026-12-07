@@ -11,7 +11,7 @@ import { API_URL } from '../helpers/api';
 import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
-const EXAMPLE_HOME = { parcel_number: '886760975', address_normalized: '5400 LINDBERGH BLVD', zip_code: '19143', parcel_count: 1 };
+const EXAMPLE_HOME = { parcel_number: '251007000', address_normalized: '2612 E SOMERSET ST', zip_code: '19134', parcel_count: 1 };
 
 // Q10 (open violations at an address picked with the address autocomplete) and
 // Q7 (properties with above-average violation counts near SEPTA)
