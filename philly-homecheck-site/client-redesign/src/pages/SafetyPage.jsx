@@ -12,7 +12,7 @@ import SourceLink from '../components/SourceLink';
 import { SOURCES } from '../helpers/sources';
 
 const COLORS = ['#3257ea', '#ffc933', '#e8412b', '#0c8c6c', '#8447e0', '#ff7fb6', '#ff8b24', '#45bdf5', '#b5de3c'];
-const EXAMPLE_HOME = { parcel_number: '062253600', address_normalized: '852 N 41ST ST', zip_code: '19104', parcel_count: 1 };
+const EXAMPLE_HOME = { parcel_number: '251007000', address_normalized: '2612 E SOMERSET ST', zip_code: '19134', parcel_count: 1 };
 
 // Q4 (crime types by year, starting from a date) and a shortcut to the property report (Q6) for an address
 export default function SafetyPage() {

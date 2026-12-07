@@ -60,7 +60,7 @@ export default function AddressSearch({ label, value, onChange, placeholder }) {
         renderInput={(params) => (
           <TextField
             {...params}
-            placeholder={placeholder ?? 'Start typing an address, e.g. 852 N 41ST ST'}
+            placeholder={placeholder ?? 'Start typing an address, e.g. 2612 E SOMERSET ST'}
             InputProps={{
               ...params.InputProps,
               endAdornment: (

@@ -11,7 +11,7 @@ import { DATA_COVERAGE } from '../components/DataCoverage';
 import { formatCurrency, formatRouteType } from '../helpers/formatter';
 import { API_URL } from '../helpers/api';
 
-const EXAMPLE_HOME = { parcel_number: '062253600', address_normalized: '852 N 41ST ST', zip_code: '19104', parcel_count: 1 };
+const EXAMPLE_HOME = { parcel_number: '251007000', address_normalized: '2612 E SOMERSET ST', zip_code: '19134', parcel_count: 1 };
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
 const EXAMPLE_ADDRESSES = [
   { parcel_number: EXAMPLE_HOME.parcel_number, label: EXAMPLE_HOME.address_normalized },
