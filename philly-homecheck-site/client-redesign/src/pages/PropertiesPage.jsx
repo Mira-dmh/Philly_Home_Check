@@ -17,10 +17,10 @@ export default function PropertiesPage() {
   const [selectedParcel, setSelectedParcel] = useState(null);
 
   const [home, setHome] = useState(null);
-  const [zip, setZip] = useState('19104');
+  const [zip, setZip] = useState('19119');
   const [minValue, setMinValue] = useState('150000');
   const [maxValue, setMaxValue] = useState('700000');
-  const [route, setRoute] = useState(`${API_URL}/properties?zip_code=19104&min_value=150000&max_value=700000`);
+  const [route, setRoute] = useState(`${API_URL}/properties?zip_code=19119&min_value=150000&max_value=700000`);
 
   const search = (e) => {
     e.preventDefault();

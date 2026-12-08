@@ -15,7 +15,7 @@ const EXAMPLE_HOME = { parcel_number: '251007000', address_normalized: '2612 E S
 const EXAMPLE_STOP = { stop_id: 'rail_90005', stop_name: 'Suburban Station', routes: 'AIR, CHE, CHW, CYN, FOX, LAN, MED, NOR, PAO, TRE, WAR, WIL, WTR', route_type: 2 };
 const EXAMPLE_ADDRESSES = [
   { parcel_number: EXAMPLE_HOME.parcel_number, label: EXAMPLE_HOME.address_normalized },
-  { parcel_number: '886760975', label: '5400 Lindbergh Blvd' },
+  { parcel_number: '583044905', label: '106 Overhill Ave' },
 ];
 
 // Topic tiles on the home page: each links to its page and shows the size of the dataset behind it
@@ -45,7 +45,7 @@ export default function HomePage() {
   const [heroHome, setHeroHome] = useState(null);
 
   const [mode, setMode] = useState('property');
-  const [zip, setZip] = useState('19104');
+  const [zip, setZip] = useState('19119');
   const [minValue, setMinValue] = useState('150000');
   const [maxValue, setMaxValue] = useState('700000');
   const [home, setHome] = useState(EXAMPLE_HOME);

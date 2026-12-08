@@ -190,7 +190,7 @@ export default function ComparePage() {
           <button type='button' className='button button-secondary' onClick={swap} disabled={!parcelA && !parcelB}
             aria-label='Swap home A and home B'>Swap</button>
           <AddressSearch label='Home B' value={homeB} onChange={(option) => choose('b', option)}
-            placeholder='Start typing a second address, e.g. 5400 Lindbergh Blvd' />
+            placeholder='Start typing a second address, e.g. 106 Overhill Ave' />
         </div>
 
         <div className='result-area'>
@@ -198,7 +198,7 @@ export default function ComparePage() {
           {error && <p className='demo-note'>{error}</p>}
           {!loading && !error && !rows && (
             <p className='demo-note'>
-              {parcelA || parcelB ? 'Now pick the second home.' : 'Pick two homes to start, e.g. 2612 E SOMERSET ST and 5400 Lindbergh Blvd.'}
+              {parcelA || parcelB ? 'Now pick the second home.' : 'Pick two homes to start, e.g. 2612 E SOMERSET ST and 106 OVERHILL AVE.'}
             </p>
           )}
 
