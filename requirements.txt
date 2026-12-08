@@ -1,7 +1,4 @@
-# Python dependencies for the data scripts (Python 3.9 or newer).
-#
-# data_processing/ (clean_properties.py, clean_violations.py, clean_incidents.py,
-# clean_septa.py, run_all.py, verify_against_B.py) needs:
+# Python dependencies for the data-cleaning scripts.
 pandas>=2.0
 numpy>=1.24
 pyproj>=3.5

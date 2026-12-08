@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Before/after comparison of two time_queries.js runs.
-
-    python3 perf/make_report.py                       # perf/results/before vs perf/results/after
-    python3 perf/make_report.py --before before --after after --out perf/results/report
-
-Writes report.md, report.csv and chart.png (needs matplotlib; falls back to chart.svg without it).
-Only the Python standard library is required otherwise. Reads summary.csv files; no database access.
-"""
+"""Build a comparison report and chart from two saved timing runs."""
 import argparse
 import csv
 import os

@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Run all four cleaning scripts (properties, violations, incidents, septa) in order.
-
-    python data_processing/run_all.py                       # behaves exactly like set B
-    python data_processing/run_all.py --strict              # + drop (0,0) incidents, null bad resolution dates
-    python data_processing/run_all.py --cutoff 2026-10-17T18:14:33   # older violations snapshot
-    python data_processing/run_all.py --only septa incidents
-
-Inputs default to <repo>/data/original, outputs to <repo>/data/final_cleaned.
-"""
+"""Run the cleaning scripts in order or select datasets with --only."""
 import subprocess
 import sys
 from pathlib import Path

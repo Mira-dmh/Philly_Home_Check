@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-/*
- * Runs one of the perf/*.sql files for teammates without psql. Nothing runs unless you call it.
- *
- *   node perf/run_sql.js perf/list_indexes.sql              # read-only, no confirmation needed
- *   node perf/run_sql.js perf/optimize.sql --confirm        # creates indexes (needs team approval)
- *   node perf/run_sql.js perf/rollback.sql --confirm        # drops the perf_* indexes
- *   node perf/run_sql.js perf/optimize.sql --dry-run        # print the statements only
- *
- * Only the SQL files listed in ALLOWED (perf/) are accepted. Statements are printed before they run; the first error
- * stops the script. Credentials come from philly-homecheck-site/server/config.js; never printed.
- */
+// Run a listed SQL file. Database changes require --confirm.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -19,8 +9,8 @@ const args = process.argv.slice(2);
 const file = args.find(a => !a.startsWith('--'));
 const CONFIRM = args.includes('--confirm');
 const DRY = args.includes('--dry-run');
-const ri = args.indexOf('--repo');
-const REPO = path.resolve(ri !== -1 ? args[ri + 1] : path.join(__dirname, '..'));
+const repoOption = args.indexOf('--repo');
+const REPO = path.resolve(repoOption !== -1 ? args[repoOption + 1] : path.join(__dirname, '..'));
 const ALLOWED = { 'list_indexes.sql': 'read', 'optimize.sql': 'ddl', 'rollback.sql': 'ddl', 'drop_existing_for_baseline.sql': 'ddl',
   'materialized_views.sql': 'ddl', 'refresh_materialized_views.sql': 'ddl' };
 

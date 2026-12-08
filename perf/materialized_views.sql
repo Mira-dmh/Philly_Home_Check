@@ -1,26 +1,6 @@
--- =====================================================================================
--- Philly HomeCheck — materialized views for Q7 and Q9 (Option B of optimize.sql).
---
--- Q7 (/high_violation_properties) and Q9 (/high_violation_routes) take no parameters, so their
--- expensive part is the same on every request: aggregate all ~730k violations per property, then
--- run a PostGIS radius search from every high-violation property to the 14k SEPTA stops. Indexes alone
--- left Q7 at ~16 s and Q9 at ~23 s (see perf/results/after_indexes). These views precompute that work
--- once per data load; the routes then read a few thousand rows instead.
---
--- The data only changes when the CSVs are re-imported, so after every import run
---   node perf/run_sql.js perf/refresh_materialized_views.sql --confirm
--- Create once with
---   node perf/run_sql.js perf/materialized_views.sql --confirm
--- Undo with perf/rollback.sql (the routes fall back to the original SQL if the views are missing).
--- =====================================================================================
+-- Precompute violation and transit summaries for Q7 and Q9.
 
--- One row per property that has a location and at least one violation (~143k rows).
---   violation_count      = Q7's / Q9's COUNT(v.violationnumber) per parcel
---   nearby_stop_count    = Q7's COUNT(DISTINCT stop_id) for stops within 500 m (0 when none)
---   nearest_stop_meters  = Q7's ROUND(MIN(ST_Distance(...))) within 500 m (NULL when none)
--- Rewrite vs. the original CTE: violations are pre-aggregated by opa_account_num BEFORE the join
--- (144k groups instead of grouping 711k joined rows), and the stop search is a LATERAL subquery per
--- property, so the 1.4M property-stop pairs are never sorted.
+-- One row per geocoded property with violations, with stop counts within 500 m.
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_property_violation_stats AS
 WITH violation_counts AS (
     SELECT opa_account_num, COUNT(violationnumber) AS violation_count
@@ -51,8 +31,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS mv_pvs_parcel ON mv_property_violation_stats (
 CREATE INDEX IF NOT EXISTS mv_pvs_count ON mv_property_violation_stats (violation_count DESC);
 CREATE INDEX IF NOT EXISTS mv_pvs_geog ON mv_property_violation_stats USING GIST (geog);
 
--- One row per SEPTA route: Q9's route_counts CTE (top-10% violation properties, stops within 750 m).
--- Built from mv_property_violation_stats, so refresh that view first.
+-- One row per route, using stops within 750 m of high-violation properties.
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_route_high_violation_stats AS
 WITH high_violation_properties AS (
     SELECT parcel_number, geog

@@ -1,29 +1,10 @@
 #!/usr/bin/env node
-/*
- * Philly HomeCheck — query timing toolkit (read-only).
- *
- * Runs the exact SQL of the heavy routes (Q5, Q6, Q7, Q9, Q10, Q11) against the RDS database, each wrapped in
- *   EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
- * N times, and saves the raw plans plus a CSV / Markdown summary to perf/results/<label>/.
- *
- *   node perf/time_queries.js --label before            # 3 runs of every case
- *   node perf/time_queries.js --label after --runs 5
- *   node perf/time_queries.js --label before --only Q7,Q9
- *   node perf/time_queries.js --dry-run                 # print the SQL + parameters, no database connection
- *
- * Safety:
- *   - The session is set to default_transaction_read_only = on, so any write would be rejected by Postgres.
- *   - Every SQL text is checked for DDL/DML keywords before it is sent.
- *   - Credentials come from philly-homecheck-site/server/config.js (config.json locally, or RDS_* env vars);
- *     the password is never printed or written to the results.
- *   - The app's in-memory cache (Q7/Q9) is bypassed because the SQL goes straight to Postgres.
- */
+// Benchmark route SQL in a read-only PostgreSQL session.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { createRequire } = require('module');
 
-// ---------- arguments ----------
 const args = process.argv.slice(2);
 const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
@@ -55,7 +36,6 @@ if (!LABEL || LABEL === true || !/^[A-Za-z0-9_.-]+$/.test(LABEL)) {
 if (!Number.isInteger(RUNS) || RUNS < 1 || RUNS > 20) { console.error('ERROR: --runs must be 1-20'); process.exit(2); }
 if (!(TIMEOUT_S > 0)) { console.error('ERROR: --timeout must be > 0 seconds'); process.exit(2); }
 
-// ---------- SQL: extracted from the local routes.js so it is exactly what the app runs ----------
 const snapshot = require('./queries_snapshot.js');
 const extractSql = (src, handler) => {
   const i = src.indexOf(`const ${handler} = async function`);
@@ -78,7 +58,6 @@ const sqlFor = (handler) => {
   return { sql: snapshot[handler], source: 'snapshot (routes.js not found or not parseable)' };
 };
 
-// ---------- test cases: realistic parameters, same values the client sends ----------
 const CASES = [
   { id: 'Q5', name: 'Q5_resolution_time', handler: 'resolution_time', route: 'GET /resolution_time/:opa_account_num',
     feature: 'Property report > Violations tab > "How fast problems were resolved"',
@@ -128,7 +107,6 @@ if (DRY) {
   process.exit(0);
 }
 
-// ---------- database ----------
 let pg, config;
 try {
   const req = createRequire(path.join(SERVER_DIR, 'package.json'));
@@ -143,7 +121,11 @@ for (const k of ['rds_host', 'rds_user', 'rds_password', 'rds_db']) {
   if (!config[k]) { console.error(`ERROR: ${k} missing in server/config.json (or RDS_* env var).`); process.exit(2); }
 }
 
-const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
 const r1 = (x) => (x == null || Number.isNaN(x) ? '' : Math.round(x * 10) / 10);
 const fmtS = (ms) => (ms == null || ms === '' ? '—' : `${(ms / 1000).toFixed(2)} s`);
 const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -177,7 +159,6 @@ const formatResult = (res) => {
     let postgis = '';
     try { postgis = (await client.query('SELECT postgis_full_version() AS v')).rows[0].v; } catch (e) { postgis = 'n/a'; }
 
-    // index inventory at the time of the run (evidence of which indexes existed)
     try {
       const inv = await client.query(fs.readFileSync(path.join(__dirname, 'list_indexes.sql'), 'utf8'));
       const parts = (Array.isArray(inv) ? inv : [inv]).map(formatResult);

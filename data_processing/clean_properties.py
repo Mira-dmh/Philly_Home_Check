@@ -1,37 +1,5 @@
 #!/usr/bin/env python3
-"""Clean the OPA property file  ->  properties_import_processed_fixed.csv  (set B).
-
-Input : <input-dir>/opa_properties_public.csv   (78 columns, ~584k rows, 294 MB)
-Output: <output-dir>/properties_import_processed_fixed.csv
-        columns: parcel_number, address_normalized, zip_code, census_tract, market_value,
-                 category_code_description, number_of_bedrooms, number_of_bathrooms,
-                 year_built, total_area, gis_point
-
-The cleaning rules (column selection, text/address normalization, numeric ranges,
-and EPSG:2272 -> WGS84 WKT) come from May's script on main,
-`scripts/preprocess_properties.py` (commits 0bbf3fd, 968483e, 822a84f; author
-mayren777). This script keeps that logic, writes the 11 columns of the delivered
-set B file, and adds one fix that May's script did not do: parcel_number is
-kept as 9-digit zero-padded TEXT (the 18 Nov "fixed" file; an earlier xlsx
-export had dropped the leading zeros of 55,396 parcels).
-
-Steps
-  1. read only the columns that are needed, in chunks
-  2. parcel_number: strip, drop empty, zero-pad to 9 digits, drop duplicates (first wins)
-  3. text columns: strip, collapse whitespace, ''/NAN/NONE/NULL/N/A -> NULL;
-     category_code_description -> upper case
-  4. address_normalized = upper(location) with . , removed and STREET/AVENUE/BOULEVARD/ROAD/DRIVE
-     abbreviated to ST/AVE/BLVD/RD/DR
-  5. zip_code -> first 5 digits
-  6. numeric columns: market_value < 0 -> NULL; total_area <= 0 -> NULL;
-     year_built outside 1700..2026 -> NULL; bedrooms/bathrooms outside 0..100 -> NULL
-  7. shape (SRID=2272 POINT, US survey feet)  ->  WGS84 "POINT(lon lat)" with 8 decimals;
-     points outside the Philadelphia box (lon -75.4..-74.9, lat 39.8..40.2) -> NULL
-
-IMPORTANT: total_area is the LAND (lot) area of the parcel, copied from the original
-`total_area` column. It is NOT the livable floor area (`total_livable_area`), which set B
-does not keep.
-"""
+"""Clean the OPA property CSV for PostgreSQL."""
 import numpy as np
 import pandas as pd
 
@@ -72,10 +40,9 @@ def to_wgs84(shape, transformer):
 
 def clean_chunk(df, transformer, seen):
     df = df.copy()
-    df["parcel_number"] = df["parcel_number"].astype("string").str.strip()
-    df = df[df["parcel_number"].notna() & (df["parcel_number"] != "")].copy()
-    # zfill is the 18 Nov fix; May's script kept source text but did not pad.
-    df["parcel_number"] = df["parcel_number"].str.zfill(9)
+    parcel_numbers = df["parcel_number"].astype("string").str.strip()
+    df["parcel_number"] = parcel_numbers.str.zfill(9)
+    df = df[parcel_numbers.notna() & parcel_numbers.ne("")].copy()
     df = df[~df["parcel_number"].duplicated() & ~df["parcel_number"].isin(seen)].copy()
     seen.update(df["parcel_number"])
 
@@ -96,13 +63,12 @@ def clean_chunk(df, transformer, seen):
 
     mv = pd.to_numeric(df["market_value"], errors="coerce")
     mv = mv.where(mv >= 0)
-    # set B writes market_value as an integer ("717800"), the other numerics as floats ("3.0")
     if mv.notna().all() and (mv == mv.round()).all():
         mv = mv.astype("Int64")
     df["market_value"] = mv
     for col in ["number_of_bedrooms", "number_of_bathrooms", "year_built", "total_area"]:
         df[col] = pd.to_numeric(df[col], errors="coerce").astype(float)
-    df["total_area"] = df["total_area"].where(df["total_area"] > 0)      # 0 -> NULL (land area!)
+    df["total_area"] = df["total_area"].where(df["total_area"] > 0)
     df["year_built"] = df["year_built"].where(df["year_built"].between(1700, REFERENCE_YEAR))
     for col in ["number_of_bedrooms", "number_of_bathrooms"]:
         df[col] = df[col].where(df[col].between(0, 100))
@@ -119,13 +85,13 @@ def main():
     dst = args.output_dir / "properties_import_processed_fixed.csv"
     transformer = Transformer.from_crs("EPSG:2272", "EPSG:4326", always_xy=True)
 
-    seen, n_in, n_out, n_gis, first = set(), 0, 0, 0, True
+    seen, n_in, n_out, n_gis = set(), 0, 0, 0
     nulls = None
-    for chunk in pd.read_csv(src, usecols=KEEP, dtype=str, chunksize=args.chunksize):
+    for chunk_number, chunk in enumerate(pd.read_csv(src, usecols=KEEP, dtype=str, chunksize=args.chunksize)):
+        first = chunk_number == 0
         n_in += len(chunk)
         out = clean_chunk(chunk, transformer, seen)
         out.to_csv(dst, mode="w" if first else "a", header=first, index=False)
-        first = False
         n_out += len(out)
         n_gis += int(out["gis_point"].notna().sum())
         if nulls is None:
@@ -134,7 +100,6 @@ def main():
             nulls = nulls.add(out.isna().sum(), fill_value=0)
         print(f"  properties: {n_in:,} rows read, {n_out:,} written", flush=True)
     print(f"properties: {n_in:,} -> {n_out:,} rows  ->  {dst}")
-    # Same kind of end-of-run summary as May's script.
     print("\n===== CLEANING SUMMARY =====")
     print(f"Original rows: {n_in:,}")
     print(f"Cleaned rows: {n_out:,}")

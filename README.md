@@ -29,16 +29,9 @@ python3 data_processing/run_all.py
 The pipeline writes cleaned CSVs to `data/final_cleaned/`
 (`properties_import_processed_fixed.csv`, `violation_clean.csv`,
 `incidents_cleaned.csv`, `septa_cleaned/*.csv`), with the same column names as
-the files loaded into the database. To compare the output with the team's
-delivered cleaned files, run:
+the files loaded into the database.
 
-```bash
-python3 data_processing/verify_against_B.py --reference "/path/to/5500 final/Cleaned"
-```
-
-See `data_processing/README.md` for each cleaning step, the optional `--cutoff`
-and `--strict` flags, and what cannot be reproduced from a newer original
-snapshot. CSVs under `data/original/` and `data/cleaned/` are git-ignored.
+See `data_processing/README.md` for the cleaning rules and command-line options. CSVs under `data/original/` and `data/cleaned/` are git-ignored.
 Keep the pipeline output in `data/final_cleaned/` local as well; do not commit it.
 
 ## Dependencies
@@ -48,7 +41,7 @@ Keep the pipeline output in `data/final_cleaned/` local as well; do not commit i
 | Node.js | 20.19+ or 22.12+ (Vite 8 needs it; Render uses 22.12.0). `npm` comes with Node. |
 | Server (`philly-homecheck-site/server`) | `cors`, `drizzle-orm`, `express`, `nodemon`, `pg`, `supertest`; dev: `jest` (see `package.json`, installed by `npm install`) |
 | Clients (`client/`, `client-redesign/`) | `react`, `react-dom`, `react-router-dom`, `@mui/material`, `@mui/x-data-grid`, `@emotion/react`, `@emotion/styled`, `leaflet`, `react-leaflet`, `recharts`; dev: `vite`, `@vitejs/plugin-react` (see each `package.json`) |
-| Python | Python 3.9+. The cleaning pipeline in `data_processing/` (`run_all.py` and the four `clean_*.py` scripts) needs `pandas`, `numpy` and `pyproj`: `pip install -r requirements.txt`. Use `verify_against_B.py` to compare the output with the delivered cleaned files. |
+| Python | Python 3.9+. The cleaning pipeline in `data_processing/` (`run_all.py` and the four `clean_*.py` scripts) needs `pandas`, `numpy` and `pyproj`: `pip install -r requirements.txt`. |
 | Database | PostgreSQL 15+ with the PostGIS and `pg_trgm` extensions (we use PostgreSQL 18.3 + PostGIS 3.6.3 on AWS RDS). `psql` is needed to load the data. |
 
 ## Rebuild the database from scratch
